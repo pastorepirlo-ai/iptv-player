@@ -224,9 +224,11 @@ void main() {
         s = applyWatched(s, ['k$i'], true, max: 3);
       }
       expect(s.toList(), ['k2', 'k3', 'k4']);
-      // yeniden isaretleyince sona tasinir
-      s = applyWatched(s, ['k2'], true, max: 3);
-      expect(s.toList(), ['k3', 'k4', 'k2']);
+      // zaten isaretli olani yeniden isaretlemek hicbir sey degistirmez
+      expect(identical(applyWatched(s, ['k2'], true, max: 3), s), isTrue);
+      // yeni isaret en eskiyi siler
+      s = applyWatched(s, ['k5'], true, max: 3);
+      expect(s.toList(), ['k3', 'k4', 'k5']);
     });
   });
 }

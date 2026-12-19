@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_player/models.dart';
 import 'package:iptv_player/services/app_settings.dart';
-import 'package:iptv_player/services/play_options.dart';
 
 void main() {
   group('AppSettings', () {

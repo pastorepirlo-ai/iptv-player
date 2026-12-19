@@ -160,8 +160,9 @@ String formatClock(Duration d) {
 const int kMaxWatched = 3000;
 
 /// [keys] anahtarlarini izlendi kumesine ekler ([watched] true) ya da
-/// cikarir. Degisiklik yoksa AYNI nesneyi dondurur. En yeni isaret sonda
-/// durur; [max] asilirsa en eskiler silinir.
+/// cikarir. Degisiklik yoksa AYNI nesneyi dondurur (zaten isaretli olan
+/// yeniden isaretlenince sirasi degismez). Yeni isaretler sonda durur;
+/// [max] asilirsa en eskiler silinir.
 Set<String> applyWatched(
   Set<String> prev,
   Iterable<String> keys,
