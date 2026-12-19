@@ -1,0 +1,72 @@
+import 'app_settings.dart';
+
+/// Bir oynatma hatasi kaydi. Mesaj kaydedilmeden once adres ve sifreden arindirilir.
+class PlayerErrorEntry {
+  const PlayerErrorEntry(this.time, this.channel, this.message);
+
+  final DateTime time;
+  final String channel;
+  final String message;
+}
+
+/// Ayar ekranindaki "baglantiyi sına" sonucu.
+class SourceCheck {
+  const SourceCheck(this.ok, this.message);
+
+  final bool ok;
+  final String message;
+}
+
+final RegExp _urlRe = RegExp(r'(?:https?|rtmp|rtsp|udp)://\S+', caseSensitive: false);
+final RegExp _paramRe =
+    RegExp(r'\b(username|password|user|pass|token)=[^&\s]+', caseSensitive: false);
+
+/// Metindeki her adresi "[adres]" yapar ve acik kullanici/sifre degerlerini
+/// gizler. Tani raporunda sunucu ya da hesap bilgisi kalmamasi icin son guvence.
+String scrubUrls(String text) {
+  final s = text.replaceAll(_urlRe, '[adres]');
+  return s.replaceAllMapped(_paramRe, (m) => '${m[1]}=***');
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+String _stamp(DateTime t) =>
+    '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}:${_two(t.minute)}:${_two(t.second)}';
+
+String _short(String s, int max) => s.length <= max ? s : '${s.substring(0, max)}…';
+
+/// Kullanicinin bana (gelistiriciye) yapistirabilecegi tani raporu.
+/// Adres, kullanici adi ve sifre icermez.
+String buildDiagnosticReport({
+  required String version,
+  required int build,
+  required String platform,
+  required String osVersion,
+  required List<String> sourceTypes,
+  required AppSettings settings,
+  required List<PlayerErrorEntry> errors,
+  int maxErrors = 20,
+}) {
+  final b = StringBuffer()
+    ..writeln('IPTV Oynatıcı tanılama raporu')
+    ..writeln('Sürüm: $version (derleme $build)')
+    ..writeln('Platform: $platform')
+    ..writeln('Sistem: ${_short(scrubUrls(osVersion), 120)}')
+    ..writeln('Liste sayısı: ${sourceTypes.length}'
+        '${sourceTypes.isEmpty ? '' : ' (${sourceTypes.join(', ')})'}')
+    ..writeln('Ayarlar: sonraki bölümü otomatik oynat=${settings.autoPlayNext}, '
+        'atlama=${settings.skipSeconds} sn, başlangıç bölümü=${settings.startSection.name}, '
+        'açılış listesi=${settings.defaultSourceId == null ? 'yok' : 'var'}');
+
+  final recent = errors.reversed.take(maxErrors).toList();
+  b.writeln('Son oynatma hataları (${recent.length}):');
+  if (recent.isEmpty) {
+    b.writeln('  yok');
+  } else {
+    for (final e in recent) {
+      b.writeln('  ${_stamp(e.time)}  ${_short(scrubUrls(e.channel), 60)}: '
+          '${_short(scrubUrls(e.message), 200)}');
+    }
+  }
+  return b.toString();
+}

@@ -10,7 +10,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../models.dart';
+import '../services/app_settings.dart';
 import '../services/country.dart';
+import '../services/diagnostics.dart';
 import '../services/epg_service.dart';
 import '../services/m3u_parser.dart';
 import '../services/secret_store.dart';
@@ -88,6 +90,13 @@ class AppState extends ChangeNotifier {
 
   bool fullscreen = false;
   double volume = 100;
+
+  /// Kullanici ayarlari (Ayarlar ekrani).
+  AppSettings settings = const AppSettings();
+
+  /// Son oynatma hatalari (adres ve sifreden arindirilmis), en yeni sonda.
+  final List<PlayerErrorEntry> playerErrors = [];
+
   bool muted = false;
 
   // Goruntu: olcekleme ve renk ayarlari (mpv: -100..100).
@@ -120,6 +129,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> init() async {
     await _storage.init();
+    settings = AppSettings.parse(_storage.settingsJson);
+    section = settings.startSection;
     sources = await _storage.loadSources();
     await _checkUpdateResult();
     volume = _storage.volume;
@@ -140,7 +151,7 @@ class AppState extends ChangeNotifier {
     });
     // Bir bolum bitince siradaki bolume gec.
     _doneSub = player.stream.completed.listen((done) {
-      if (done && current?.type == ContentType.series) zap(1);
+      if (done && settings.autoPlayNext && current?.type == ContentType.series) zap(1);
     });
     // Program bilgisinin (simdi/sonra) dakikada bir yenilenmesi icin.
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -148,7 +159,9 @@ class AppState extends ChangeNotifier {
     });
 
     final id = _storage.activeSourceId;
-    active = sources.where((s) => s.id == id).firstOrNull ??
+    final startId = settings.defaultSourceId;
+    active = sources.where((s) => s.id == startId).firstOrNull ??
+        sources.where((s) => s.id == id).firstOrNull ??
         (sources.isNotEmpty ? sources.first : null);
     favorites = active == null ? {} : _storage.loadFavorites(active!.id);
     recents = active == null ? [] : _storage.loadRecents(active!.id);
@@ -295,7 +308,7 @@ class AppState extends ChangeNotifier {
       error = null;
       favorites = _storage.loadFavorites(s.id);
       recents = _storage.loadRecents(s.id);
-      section = ContentType.live;
+      section = settings.startSection;
       country = kAll;
       category = kAll;
       query = '';
@@ -328,6 +341,9 @@ class AppState extends ChangeNotifier {
       return;
     }
     sources = next;
+    if (settings.defaultSourceId == s.id) {
+      await updateSettings(settings.copyWith(clearDefaultSource: true));
+    }
     await _storage.deleteCache(s.id);
     if (active?.id == s.id) {
       active = sources.isNotEmpty ? sources.first : null;
@@ -342,6 +358,92 @@ class AppState extends ChangeNotifier {
     final s = active;
     if (s != null) await _openSource(s);
   }
+
+  // ------------------------------------------------------------------ Ayarlar
+
+  Future<void> updateSettings(AppSettings s) async {
+    settings = s;
+    notifyListeners();
+    await _storage.saveSettings(s.encode());
+  }
+
+  /// Acilista otomatik acilacak listeyi belirler (null: kaldirir).
+  Future<void> setDefaultSource(String? id) => updateSettings(
+        id == null
+            ? settings.copyWith(clearDefaultSource: true)
+            : settings.copyWith(defaultSourceId: id),
+      );
+
+  /// Duzenlenen listeyi kaydeder (gizli alanlar guvenli depoya yazilir).
+  /// Basarili olursa null, olmazsa hata metni dondurur.
+  Future<String?> updateSource(PlaylistSource edited) async {
+    final i = sources.indexWhere((s) => s.id == edited.id);
+    if (i < 0) return 'Liste bulunamadı';
+    final old = sources[i];
+    final next = [...sources]..[i] = edited;
+    try {
+      await _storage.saveSources(next);
+    } on SecretStoreException catch (e) {
+      return e.message;
+    }
+    sources = next;
+    final changed = old.url != edited.url ||
+        old.username != edited.username ||
+        old.password != edited.password ||
+        (old.epgUrl ?? '') != (edited.epgUrl ?? '');
+    if (active?.id == edited.id) {
+      active = edited;
+      notifyListeners();
+      if (changed) await _openSource(edited);
+    } else {
+      notifyListeners();
+    }
+    return null;
+  }
+
+  /// Listeyi kaydetmeden baglantiyi dener. Mesajda adres ve sifre bulunmaz.
+  Future<SourceCheck> testSource(PlaylistSource s) async {
+    try {
+      if (s.type == SourceType.xtream) {
+        final api = XtreamApi(
+          server: s.url,
+          username: s.username ?? '',
+          password: s.password ?? '',
+        );
+        await api.authenticate();
+        final acc = await api.account();
+        return SourceCheck(
+          true,
+          acc == null ? 'Bağlantı tamam' : 'Bağlantı tamam. ${acc.summary()}',
+        );
+      }
+      final (r, _) = await _fetch(s);
+      final n = r.channels.length;
+      return n > 0
+          ? SourceCheck(true, 'Bağlantı tamam: $n kanal')
+          : const SourceCheck(false, 'Listede içerik bulunamadı');
+    } catch (e) {
+      return SourceCheck(false, scrubUrls(_friendly(e)));
+    }
+  }
+
+  void clearPlayerErrors() {
+    playerErrors.clear();
+    notifyListeners();
+  }
+
+  /// Panoya kopyalanan tani raporu. Adres, kullanici adi ve sifre icermez.
+  String diagnosticReport() => buildDiagnosticReport(
+        version: kAppVersion,
+        build: kAppBuild,
+        platform: Platform.isWindows
+            ? 'Windows'
+            : (Platform.isAndroid ? 'Android' : Platform.operatingSystem),
+        osVersion: Platform.operatingSystemVersion,
+        sourceTypes: [for (final s in sources) s.type.name],
+        settings: settings,
+        errors: playerErrors,
+      );
 
   Future<void> _reset() async {
     await player.stop();
@@ -358,7 +460,7 @@ class AppState extends ChangeNotifier {
     current = null;
     _queue = [];
     error = null;
-    section = ContentType.live;
+    section = settings.startSection;
     country = kAll;
     category = kAll;
     query = '';
@@ -809,7 +911,18 @@ class AppState extends ChangeNotifier {
     await player.setSubtitleTrack(t);
   }
 
+  void _logPlayerError(String err) {
+    final text = scrubUrls(redactSecrets(err, maskers: _storage.allMaskers));
+    playerErrors.add(PlayerErrorEntry(
+      DateTime.now(),
+      current?.name ?? '-',
+      text.length > 200 ? text.substring(0, 200) : text,
+    ));
+    if (playerErrors.length > 30) playerErrors.removeAt(0);
+  }
+
   void _onPlayerError(String err) {
+    _logPlayerError(err);
     final c = current;
     if (c != null && !_triedAlt && c.altUrl != null) {
       play(c, alt: true);

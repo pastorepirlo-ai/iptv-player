@@ -301,6 +301,11 @@ class Storage {
   // ------------------------------------------------------------------- Ayarlar
 
   /// Uygulamanin en son calistigi surum (guncelleme bildirimi icin).
+  /// Kullanici ayarlari (AppSettings JSON'u). Gizli bilgi icermez.
+  String? get settingsJson => _p.getString('app_settings');
+
+  Future<void> saveSettings(String json) => _p.setString('app_settings', json);
+
   String? get lastRunVersion => _p.getString('last_version');
 
   Future<void> setLastRunVersion(String v) => _p.setString('last_version', v);

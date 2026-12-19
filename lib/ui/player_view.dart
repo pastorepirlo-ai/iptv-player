@@ -69,9 +69,9 @@ class _PlayerViewState extends State<PlayerView> {
         const SingleActivator(LogicalKeyboardKey.pageUp): () => app.zap(-1),
         const SingleActivator(LogicalKeyboardKey.pageDown): () => app.zap(1),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            app.seekBy(const Duration(seconds: -10)),
+            app.seekBy(Duration(seconds: -app.settings.skipSeconds)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            app.seekBy(const Duration(seconds: 10)),
+            app.seekBy(Duration(seconds: app.settings.skipSeconds)),
       },
       child: Focus(
         focusNode: _focus,
@@ -268,8 +268,11 @@ class _Overlay extends StatelessWidget {
                     if (app.canZap)
                       _btn(Icons.skip_previous, 'Önceki', () => app.zap(-1)),
                     if (!live)
-                      _btn(Icons.replay_10, '10 sn geri',
-                          () => app.seekBy(const Duration(seconds: -10))),
+                      _btn(
+                          _skipIcon(app.settings.skipSeconds, back: true),
+                          '${app.settings.skipSeconds} sn geri',
+                          () => app.seekBy(
+                              Duration(seconds: -app.settings.skipSeconds))),
                     StreamBuilder<bool>(
                       stream: app.player.stream.playing,
                       initialData: app.player.state.playing,
@@ -283,8 +286,11 @@ class _Overlay extends StatelessWidget {
                       ),
                     ),
                     if (!live)
-                      _btn(Icons.forward_10, '10 sn ileri',
-                          () => app.seekBy(const Duration(seconds: 10))),
+                      _btn(
+                          _skipIcon(app.settings.skipSeconds, back: false),
+                          '${app.settings.skipSeconds} sn ileri',
+                          () => app.seekBy(
+                              Duration(seconds: app.settings.skipSeconds))),
                     if (app.canZap)
                       _btn(Icons.skip_next, 'Sonraki', () => app.zap(1)),
                   ],
@@ -364,6 +370,20 @@ class _Overlay extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Atlama suresine uygun simge (5, 10, 30 icin hazir simge var).
+IconData _skipIcon(int seconds, {required bool back}) {
+  switch (seconds) {
+    case 5:
+      return back ? Icons.replay_5 : Icons.forward_5;
+    case 10:
+      return back ? Icons.replay_10 : Icons.forward_10;
+    case 30:
+      return back ? Icons.replay_30 : Icons.forward_30;
+    default:
+      return back ? Icons.fast_rewind : Icons.fast_forward;
   }
 }
 

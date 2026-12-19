@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models.dart';
 import 'country.dart';
+import 'xtream_account.dart';
 
 dynamic _decodeJson(Uint8List bytes) =>
     jsonDecode(utf8.decode(bytes, allowMalformed: true));
@@ -83,6 +84,9 @@ class XtreamApi {
       throw Exception('Hesap durumu: $status');
     }
   }
+
+  /// Hesap bilgisi (bitis tarihi, baglanti limiti). Okunamazsa null.
+  Future<XtreamAccount?> account() async => parseXtreamAccount(await _get(''));
 
   Future<Map<String, String>> _categories(String action) async {
     final cats = <String, String>{};

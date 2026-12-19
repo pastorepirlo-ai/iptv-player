@@ -8,6 +8,16 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.2.2', '2026-12-20', [
+    'Ayarlar bölümü eklendi (üst çubuktaki dişli simgesi).',
+    'Çalma listeleri: düzenleme, bağlantı testi (Xtream için bitiş tarihi ve bağlantı limiti), '
+        'silme ve uygulama açılırken açılacak liste (yıldız).',
+    'Genel: başlangıç bölümü seçimi.',
+    'Oynatıcı: sonraki bölümü otomatik oynatma ve ileri/geri atlama süresi (5, 10, 15, 30, 60 sn).',
+    'Sorun giderme: son oynatma hataları ve panoya kopyalanan tanılama raporu '
+        '(adres, kullanıcı adı ve şifre içermez).',
+    'Hakkında: sürüm ve güncelleme.',
+  ]),
   ChangelogEntry('0.2.1', '2026-12-19', [
     'Oynatıcıya ses dili seçimi eklendi.',
     'Oynatıcıya altyazı seçimi eklendi (altyazı boyutu ekrana göre ayarlanır).',

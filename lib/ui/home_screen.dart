@@ -12,6 +12,7 @@ import 'global_search.dart';
 import 'live_workspace.dart';
 import 'player_view.dart';
 import 'poster_grid.dart';
+import 'settings_page.dart';
 import 'sources_page.dart';
 import 'version_dialog.dart';
 
@@ -76,6 +77,13 @@ class HomeScreen extends StatelessWidget {
           icon: const Icon(Icons.playlist_play),
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SourcesPage()),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Ayarlar',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
           ),
         ),
       ];
