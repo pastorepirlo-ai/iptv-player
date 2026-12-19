@@ -5,9 +5,16 @@
 - allowBackup=false: Android yedegi uygulama verisini (sifreli depo dahil)
   baska cihaza tasimasin
 - minSdk en az 24 (flutter_secure_storage icin)
+- REQUEST_INSTALL_PACKAGES: ilk ici guncelleme APK'sini sistem kurucusuna
+  verebilmek icin (kurulumu her zaman kullanici onaylar)
 """
+import os
 import pathlib
 import re
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from android_signing import patch_signing_kts  # noqa: E402
 
 p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
 s = p.read_text(encoding="utf-8")
@@ -16,6 +23,12 @@ if "android.permission.INTERNET" not in s:
     s = s.replace(
         "<application",
         '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+        1,
+    )
+if "REQUEST_INSTALL_PACKAGES" not in s:
+    s = s.replace(
+        "<application",
+        '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application',
         1,
     )
 if "usesCleartextTraffic" not in s:
@@ -59,3 +72,20 @@ for name, old, new in (
         for line in t.splitlines():
             if "minSdk" in line:
                 print("  " + line.strip())
+
+# Kalici imza: yalnizca anahtar yolu ortamda verilmisse uygulanir. Verilmezse
+# derleme eskisi gibi gecici anahtarla imzalanir.
+if os.environ.get("ANDROID_KEYSTORE_PATH"):
+    g = pathlib.Path("android/app/build.gradle.kts")
+    if g.exists():
+        patched = patch_signing_kts(g.read_text(encoding="utf-8"))
+        if patched is None:
+            print("UYARI: imza duzeltmesi icin beklenen satirlar bulunamadi")
+            sys.exit(1)
+        g.write_text(patched, encoding="utf-8")
+        print("imza: kalici anahtar kullanilacak")
+    else:
+        print("UYARI: build.gradle.kts yok, imza duzeltilemedi")
+        sys.exit(1)
+else:
+    print("imza: ANDROID_KEYSTORE_PATH yok, gecici (debug) anahtar kullanilacak")

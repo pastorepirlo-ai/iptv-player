@@ -372,7 +372,7 @@ class _PlaylistMenu extends StatelessWidget {
           return;
         }
         if (id == '__version__') {
-          showVersionDialog(context);
+          showVersionDialog(context, notice: app.updateNotice);
           return;
         }
         final s = app.sources.where((x) => x.id == id).firstOrNull;

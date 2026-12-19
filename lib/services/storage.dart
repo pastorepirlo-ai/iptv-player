@@ -300,6 +300,11 @@ class Storage {
 
   // ------------------------------------------------------------------- Ayarlar
 
+  /// Uygulamanin en son calistigi surum (guncelleme bildirimi icin).
+  String? get lastRunVersion => _p.getString('last_version');
+
+  Future<void> setLastRunVersion(String v) => _p.setString('last_version', v);
+
   String? get activeSourceId => _p.getString('activeSource');
 
   Future<void> setActiveSourceId(String? id) async {

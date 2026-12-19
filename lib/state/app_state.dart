@@ -16,6 +16,8 @@ import '../services/m3u_parser.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
 import '../services/storage.dart';
+import '../services/update_install.dart';
+import '../version.dart';
 import '../services/xtream_api.dart';
 
 const String kAll = '__all__';
@@ -110,9 +112,16 @@ class AppState extends ChangeNotifier {
   /// Secili bolumde icerik kategori secilince mi geliyor?
   bool get lazySection => lazy && section != ContentType.live;
 
+  /// Surum penceresinde gosterilen son guncelleme bildirimi.
+  String? updateNotice;
+
+  /// Guncelleme sorunu (geri alma, yarim kalma) varsa true.
+  bool _updateProblem = false;
+
   Future<void> init() async {
     await _storage.init();
     sources = await _storage.loadSources();
+    await _checkUpdateResult();
     volume = _storage.volume;
     await player.setVolume(volume);
     picture = _storage.loadPicture();
@@ -151,7 +160,7 @@ class AppState extends ChangeNotifier {
     }
     // Guvenli depo uyarisi (ornegin sifreler tasinamadi) en sonda gosterilir,
     // cunku _openSource hata metnini temizler.
-    final warn = _storage.warning;
+    final warn = _storage.warning ?? (_updateProblem ? updateNotice : null);
     if (warn != null && error == null) {
       error = warn;
       notifyListeners();
@@ -925,6 +934,20 @@ class AppState extends ChangeNotifier {
     final text = s.startsWith('Exception: ') ? s.substring(11) : s;
     // Adres, kullanici adi ve sifre hata metinlerinde gorunmesin.
     return redactSecrets(text, maskers: _storage.allMaskers);
+  }
+
+  /// Onceki calistirmadan kalan guncelleme sonucunu okur (Windows'ta yarim
+  /// kalan degisikligi geri alir) ve surum degistiyse bildirim hazirlar.
+  Future<void> _checkUpdateResult() async {
+    final note = await recoverAtStartup();
+    final prev = _storage.lastRunVersion;
+    if (note != null) {
+      updateNotice = note;
+      _updateProblem = !note.startsWith('Güncelleme tamamlandı');
+    } else if (prev != null && prev != kAppVersion) {
+      updateNotice = 'Güncellendi: $prev → $kAppVersion';
+    }
+    if (prev != kAppVersion) await _storage.setLastRunVersion(kAppVersion);
   }
 
   /// Arayuzun gosterebilecegi, gizli bilgisi temizlenmis hata metni.

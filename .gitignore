@@ -34,3 +34,7 @@ key.properties
 .env
 .env.*
 secrets/
+
+# Python onbellegi
+__pycache__/
+*.pyc

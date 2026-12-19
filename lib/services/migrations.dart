@@ -64,6 +64,9 @@ Future<String?> runMigrations(
         'Bazı ayarlar görünmeyebilir; uygulamayı güncellemen önerilir.';
   }
 
+  // Isaret yoksa once tabani yaz: adim basarisiz olsa da durum belli olsun.
+  if (stored == null) await ctx.prefs.setInt(kSchemaKey, current);
+
   var v = current;
   for (final m in list) {
     if (m.to <= v) continue;

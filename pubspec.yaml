@@ -19,6 +19,9 @@ dependencies:
   xml: ^6.5.0
   window_manager: ^0.4.3
   flutter_secure_storage: ^10.0.0
+  crypto: ^3.0.3
+  archive: ^3.6.1
+  open_filex: ^4.7.0
 
 dev_dependencies:
   flutter_test:
