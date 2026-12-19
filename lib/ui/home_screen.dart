@@ -13,6 +13,7 @@ import 'live_workspace.dart';
 import 'player_view.dart';
 import 'poster_grid.dart';
 import 'sources_page.dart';
+import 'version_dialog.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -370,6 +371,10 @@ class _PlaylistMenu extends StatelessWidget {
           );
           return;
         }
+        if (id == '__version__') {
+          showVersionDialog(context);
+          return;
+        }
         final s = app.sources.where((x) => x.id == id).firstOrNull;
         if (s != null) app.selectSource(s);
       },
@@ -390,6 +395,10 @@ class _PlaylistMenu extends StatelessWidget {
           ),
         const PopupMenuDivider(),
         const PopupMenuItem(value: '__manage__', child: Text('Kaynakları yönet…')),
+        const PopupMenuItem(
+          value: '__version__',
+          child: Text('Sürüm ve yenilikler…'),
+        ),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),

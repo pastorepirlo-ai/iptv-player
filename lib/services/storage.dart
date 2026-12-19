@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import 'migrations.dart';
 import 'secret_store.dart';
 import 'secrets.dart';
 
@@ -91,6 +92,17 @@ class Storage {
   Future<List<PlaylistSource>> loadSources() async {
     warning = null;
     _unreadable.clear();
+    final list = await _loadSourcesInner();
+    // Eski acik metin kayit hala duruyorsa yerlesim henuz guncel degildir;
+    // surum adimlari yalnizca guncel yerlesim uzerinde calisir.
+    if (_p.getString(_kLegacyKey) == null) {
+      final w = await runMigrations(MigrationContext(_p, _secrets));
+      warning ??= w;
+    }
+    return list;
+  }
+
+  Future<List<PlaylistSource>> _loadSourcesInner() async {
     final idx = _p.getString(_kIndexKey);
     if (idx != null) return _loadIndexed(idx);
     final legacy = _p.getString(_kLegacyKey);
