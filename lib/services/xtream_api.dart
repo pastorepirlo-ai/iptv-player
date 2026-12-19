@@ -1,0 +1,242 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../models.dart';
+import 'country.dart';
+
+dynamic _decodeJson(Uint8List bytes) =>
+    jsonDecode(utf8.decode(bytes, allowMalformed: true));
+
+final RegExp _yearRe = RegExp(r'[\(\[ ]((?:19|20)\d{2})[\)\] ]*$');
+
+/// Xtream Codes uyumlu panellerden canli kanal, film ve dizi listesini ceker.
+class XtreamApi {
+  XtreamApi({
+    required String server,
+    required this.username,
+    required this.password,
+  }) : server = normalizeServer(server);
+
+  final String server;
+  final String username;
+  final String password;
+
+  static String normalizeServer(String input) {
+    var s = input.trim();
+    if (!s.contains('://')) s = 'http://$s';
+    for (final tail in const [
+      '/player_api.php',
+      '/get.php',
+      '/xmltv.php',
+      '/panel_api.php',
+    ]) {
+      final i = s.indexOf(tail);
+      if (i > 0) s = s.substring(0, i);
+    }
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    return s;
+  }
+
+  String get epgUrl =>
+      '$server/xmltv.php?username=${Uri.encodeQueryComponent(username)}&password=${Uri.encodeQueryComponent(password)}';
+
+  String get _u => Uri.encodeComponent(username);
+  String get _p => Uri.encodeComponent(password);
+
+  Future<dynamic> _get(String action, [Map<String, String>? extra]) async {
+    final uri = Uri.parse('$server/player_api.php').replace(queryParameters: {
+      'username': username,
+      'password': password,
+      if (action.isNotEmpty) 'action': action,
+      ...?extra,
+    });
+    final res = await http
+        .get(uri, headers: {'User-Agent': kUserAgent})
+        .timeout(const Duration(seconds: 120));
+    if (res.statusCode != 200) {
+      throw Exception('Sunucu hata verdi (${res.statusCode})');
+    }
+    // Film listeleri onlarca MB olabilir; arayuzu dondurmamak icin ayri isolate.
+    if (res.bodyBytes.length > 200000) {
+      return compute(_decodeJson, res.bodyBytes);
+    }
+    return _decodeJson(res.bodyBytes);
+  }
+
+  /// Kullanici adi/sifre dogru mu ve hesap aktif mi kontrol eder.
+  Future<void> authenticate() async {
+    final data = await _get('');
+    if (data is! Map) throw Exception('Sunucu yanıtı anlaşılamadı');
+    final info = data['user_info'];
+    if (info is! Map || info['auth']?.toString() != '1') {
+      throw Exception('Kullanıcı adı veya şifre hatalı');
+    }
+    final status = info['status']?.toString();
+    if (status != null &&
+        status.isNotEmpty &&
+        status.toLowerCase() != 'active') {
+      throw Exception('Hesap durumu: $status');
+    }
+  }
+
+  Future<Map<String, String>> _categories(String action) async {
+    final cats = <String, String>{};
+    final data = await _get(action);
+    if (data is List) {
+      for (final c in data) {
+        if (c is Map) {
+          cats[c['category_id'].toString()] =
+              (c['category_name'] ?? '').toString();
+        }
+      }
+    }
+    return cats;
+  }
+
+  String? _clean(Object? v) {
+    final s = (v ?? '').toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  String? _yearOf(Map s, String name) {
+    final y = _clean(s['year']) ?? _clean(s['releaseDate']) ?? _clean(s['releasedate']);
+    if (y != null && y.length >= 4 && int.tryParse(y.substring(0, 4)) != null) {
+      return y.substring(0, 4);
+    }
+    return _yearRe.firstMatch(name)?.group(1);
+  }
+
+  Future<List<Channel>> liveChannels(GeoClassifier geo) async {
+    final cats = await _categories('get_live_categories');
+    final data = await _get('get_live_streams');
+    if (data is! List) throw Exception('Kanal listesi alınamadı');
+
+    final out = <Channel>[];
+    for (final s in data) {
+      if (s is! Map) continue;
+      final id = s['stream_id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final name = (s['name'] ?? '').toString().trim();
+      final tag = geo.classify(cats[s['category_id']?.toString()] ?? '', name);
+      out.add(Channel(
+        name: name.isEmpty ? 'Kanal $id' : name,
+        url: '$server/live/$_u/$_p/$id.ts',
+        altUrl: '$server/live/$_u/$_p/$id.m3u8',
+        group: tag.group,
+        country: tag.country,
+        type: ContentType.live,
+        logo: _clean(s['stream_icon']),
+        tvgId: _clean(s['epg_channel_id']),
+      ));
+    }
+    return out;
+  }
+
+  Future<List<Channel>> movies(GeoClassifier geo) async {
+    final cats = await _categories('get_vod_categories');
+    final data = await _get('get_vod_streams');
+    if (data is! List) return [];
+
+    final out = <Channel>[];
+    for (final s in data) {
+      if (s is! Map) continue;
+      final id = s['stream_id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final name = (s['name'] ?? '').toString().trim();
+      final ext = _clean(s['container_extension']) ?? 'mp4';
+      final tag = geo.classify(cats[s['category_id']?.toString()] ?? '', name);
+      out.add(Channel(
+        name: name.isEmpty ? 'Film $id' : name,
+        url: '$server/movie/$_u/$_p/$id.$ext',
+        group: tag.group,
+        country: tag.country,
+        type: ContentType.movie,
+        logo: _clean(s['stream_icon']),
+        rating: _clean(s['rating']),
+        year: _yearOf(s, name),
+      ));
+    }
+    return out;
+  }
+
+  Future<List<Channel>> seriesList(GeoClassifier geo) async {
+    final cats = await _categories('get_series_categories');
+    final data = await _get('get_series');
+    if (data is! List) return [];
+
+    final out = <Channel>[];
+    for (final s in data) {
+      if (s is! Map) continue;
+      final id = s['series_id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final name = (s['name'] ?? '').toString().trim();
+      final tag = geo.classify(cats[s['category_id']?.toString()] ?? '', name);
+      out.add(Channel(
+        name: name.isEmpty ? 'Dizi $id' : name,
+        url: '',
+        seriesId: id,
+        group: tag.group,
+        country: tag.country,
+        type: ContentType.series,
+        logo: _clean(s['cover']),
+        plot: _clean(s['plot']),
+        rating: _clean(s['rating']),
+        year: _yearOf(s, name),
+      ));
+    }
+    return out;
+  }
+
+  /// Bir dizinin tum bolumleri (sezon sirasiyla).
+  Future<List<Episode>> seriesEpisodes(String seriesId) async {
+    final data = await _get('get_series_info', {'series_id': seriesId});
+    if (data is! Map) return [];
+    final eps = data['episodes'];
+    final out = <Episode>[];
+
+    void addAll(Object? list, int? seasonHint) {
+      if (list is! List) return;
+      for (final e in list) {
+        if (e is! Map) continue;
+        final id = e['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final ext = _clean(e['container_extension']) ?? 'mp4';
+        final season =
+            int.tryParse(e['season']?.toString() ?? '') ?? seasonHint ?? 1;
+        final number =
+            int.tryParse(e['episode_num']?.toString() ?? '') ?? (out.length + 1);
+        final info = e['info'] is Map ? e['info'] as Map : null;
+        out.add(Episode(
+          title: _clean(e['title']) ?? 'Bölüm $number',
+          season: season,
+          number: number,
+          url: '$server/series/$_u/$_p/$id.$ext',
+          plot: _clean(info?['plot']),
+          duration: _clean(info?['duration']),
+        ));
+      }
+    }
+
+    if (eps is Map) {
+      eps.forEach((k, v) => addAll(v, int.tryParse(k.toString())));
+    } else if (eps is List) {
+      if (eps.isNotEmpty && eps.first is List) {
+        for (final v in eps) {
+          addAll(v, null);
+        }
+      } else {
+        addAll(eps, null);
+      }
+    }
+    out.sort((a, b) {
+      final c = a.season.compareTo(b.season);
+      return c != 0 ? c : a.number.compareTo(b.number);
+    });
+    return out;
+  }
+}

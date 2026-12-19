@@ -1,0 +1,24 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+/build/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+
+# Platform klasorleri GitHub Actions icinde otomatik uretilir
+/android/
+/windows/
+/ios/
+/linux/
+/macos/
+/web/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store

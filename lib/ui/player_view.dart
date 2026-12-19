@@ -1,0 +1,391 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:provider/provider.dart';
+
+import '../models.dart';
+import '../state/app_state.dart';
+import 'channel_panel.dart' show hm;
+
+class PlayerView extends StatefulWidget {
+  const PlayerView({super.key});
+
+  @override
+  State<PlayerView> createState() => _PlayerViewState();
+}
+
+class _PlayerViewState extends State<PlayerView> {
+  bool _showUi = true;
+  Timer? _timer;
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _showUi = false);
+    });
+  }
+
+  void _poke() {
+    if (!_showUi) setState(() => _showUi = true);
+    _arm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final ch = app.current;
+
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.space): () =>
+            app.player.playOrPause(),
+        const SingleActivator(LogicalKeyboardKey.keyF): () =>
+            app.setFullscreen(!app.fullscreen),
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            app.setFullscreen(false),
+        const SingleActivator(LogicalKeyboardKey.keyM): () => app.toggleMute(),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => app.zap(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => app.zap(1),
+        const SingleActivator(LogicalKeyboardKey.pageUp): () => app.zap(-1),
+        const SingleActivator(LogicalKeyboardKey.pageDown): () => app.zap(1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            app.seekBy(const Duration(seconds: -10)),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            app.seekBy(const Duration(seconds: 10)),
+      },
+      child: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        child: MouseRegion(
+          onHover: (_) => _poke(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              _focus.requestFocus();
+              if (_showUi) {
+                setState(() => _showUi = false);
+              } else {
+                _poke();
+              }
+            },
+            onDoubleTap: () => app.setFullscreen(!app.fullscreen),
+            child: ColoredBox(
+              color: Colors.black,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Video(controller: app.video, controls: NoVideoControls),
+                  StreamBuilder<bool>(
+                    stream: app.player.stream.buffering,
+                    initialData: app.player.state.buffering,
+                    builder: (context, snap) => snap.data == true
+                        ? const Center(child: CircularProgressIndicator())
+                        : const SizedBox.shrink(),
+                  ),
+                  if (app.playerError != null && ch != null)
+                    StreamBuilder<bool>(
+                      stream: app.player.stream.playing,
+                      initialData: app.player.state.playing,
+                      builder: (context, snap) {
+                        if (snap.data == true) return const SizedBox.shrink();
+                        return Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.error_outline,
+                                  color: Colors.white70, size: 36),
+                              const SizedBox(height: 6),
+                              Text(app.playerError!,
+                                  style: const TextStyle(color: Colors.white)),
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                onPressed: () => app.play(ch),
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Tekrar dene'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  AnimatedOpacity(
+                    opacity: _showUi ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: IgnorePointer(
+                      ignoring: !_showUi,
+                      child: _Overlay(app: app, channel: ch),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Overlay extends StatelessWidget {
+  const _Overlay({required this.app, required this.channel});
+
+  final AppState app;
+  final Channel? channel;
+
+  Widget _btn(IconData icon, String tip, VoidCallback onTap, {double size = 32}) {
+    return IconButton(
+      color: Colors.white,
+      iconSize: size,
+      tooltip: tip,
+      icon: Icon(icon),
+      onPressed: onTap,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ch = channel;
+    final live = ch == null || ch.type == ContentType.live;
+    final now = (ch != null && live) ? app.nowOf(ch) : null;
+    final next = (ch != null && live) ? app.nextOf(ch) : null;
+    const white = TextStyle(color: Colors.white);
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final tall = c.maxHeight >= 300;
+        final wide = c.maxWidth >= 600;
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xCC000000),
+                Color(0x00000000),
+                Color(0x00000000),
+                Color(0xCC000000),
+              ],
+              stops: [0.0, 0.3, 0.7, 1.0],
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ch?.name ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: white.copyWith(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (now != null)
+                              Text(
+                                '${hm(now.start)} - ${hm(now.stop)}  ${now.title}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: white.copyWith(
+                                    fontSize: 13, color: Colors.white70),
+                              ),
+                            if (next != null && tall)
+                              Text(
+                                'Sonra ${hm(next.start)}  ${next.title}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: white.copyWith(
+                                    fontSize: 12, color: Colors.white60),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (ch != null && ch.type != ContentType.series)
+                        IconButton(
+                          color: Colors.white,
+                          tooltip: 'Favori',
+                          icon: Icon(app.isFavorite(ch)
+                              ? Icons.star
+                              : Icons.star_border),
+                          onPressed: () => app.toggleFavorite(ch),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (app.canZap)
+                      _btn(Icons.skip_previous, 'Önceki', () => app.zap(-1)),
+                    if (!live)
+                      _btn(Icons.replay_10, '10 sn geri',
+                          () => app.seekBy(const Duration(seconds: -10))),
+                    StreamBuilder<bool>(
+                      stream: app.player.stream.playing,
+                      initialData: app.player.state.playing,
+                      builder: (context, snap) => _btn(
+                        snap.data == true
+                            ? Icons.pause_circle
+                            : Icons.play_circle,
+                        'Oynat / duraklat',
+                        () => app.player.playOrPause(),
+                        size: 52,
+                      ),
+                    ),
+                    if (!live)
+                      _btn(Icons.forward_10, '10 sn ileri',
+                          () => app.seekBy(const Duration(seconds: 10))),
+                    if (app.canZap)
+                      _btn(Icons.skip_next, 'Sonraki', () => app.zap(1)),
+                  ],
+                ),
+              ),
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!live)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: _SeekBar(player: app.player),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: 'Sessiz',
+                            icon: Icon(app.muted || app.volume == 0
+                                ? Icons.volume_off
+                                : Icons.volume_up),
+                            onPressed: () => app.toggleMute(),
+                          ),
+                          if (wide)
+                            SizedBox(
+                              width: 140,
+                              child: Slider(
+                                value: app.muted ? 0 : app.volume,
+                                min: 0,
+                                max: 100,
+                                onChanged: (v) => app.setVolume(v),
+                              ),
+                            ),
+                          const Spacer(),
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: 'Tam ekran',
+                            icon: Icon(app.fullscreen
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen),
+                            onPressed: () => app.setFullscreen(!app.fullscreen),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+String _fmt(Duration d) {
+  final h = d.inHours;
+  final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:$m:$s' : '$m:$s';
+}
+
+/// Film ve dizi bolumleri icin ilerleme cubugu.
+class _SeekBar extends StatefulWidget {
+  const _SeekBar({required this.player});
+
+  final Player player;
+
+  @override
+  State<_SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<_SeekBar> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.player;
+    const style = TextStyle(color: Colors.white, fontSize: 12);
+    return StreamBuilder<Duration>(
+      stream: p.stream.duration,
+      initialData: p.state.duration,
+      builder: (context, ds) {
+        final dur = ds.data ?? Duration.zero;
+        return StreamBuilder<Duration>(
+          stream: p.stream.position,
+          initialData: p.state.position,
+          builder: (context, ps) {
+            final total = dur.inMilliseconds.toDouble();
+            final pos = (ps.data ?? Duration.zero).inMilliseconds.toDouble();
+            final max = total > 0 ? total : 1.0;
+            final value = (_drag ?? pos).clamp(0.0, max).toDouble();
+            return Row(
+              children: [
+                Text(_fmt(Duration(milliseconds: value.toInt())), style: style),
+                Expanded(
+                  child: Slider(
+                    value: value,
+                    min: 0,
+                    max: max,
+                    onChanged:
+                        total > 0 ? (v) => setState(() => _drag = v) : null,
+                    onChangeEnd: (v) {
+                      p.seek(Duration(milliseconds: v.toInt()));
+                      setState(() => _drag = null);
+                    },
+                  ),
+                ),
+                Text(_fmt(dur), style: style),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
