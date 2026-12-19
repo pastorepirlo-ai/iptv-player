@@ -3,12 +3,13 @@ name: Derle
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 jobs:
   android:
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,16 +29,18 @@ jobs:
       # Kalici imza: anahtar yalnizca GitHub Secrets'tan okunur, omborda yok.
       # ANDROID_KEYSTORE_BASE64 tanimli degilse eskisi gibi gecici anahtar.
       - name: Kalici imza anahtarini hazirla
+        id: key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KS_B64" ]; then
-            echo "ANDROID_KEYSTORE_BASE64 tanimli degil: gecici (debug) anahtar kullanilacak"
+            echo "ANDROID_KEYSTORE_BASE64 tanimli degil: gecici (debug) anahtar kullanilacak, Release yayinlanmayacak"
             exit 0
           fi
           printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/iptv-release.p12"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/iptv-release.p12" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=iptv" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Anahtar sifresini dogrula
         if: env.ANDROID_KEYSTORE_PATH != ''
@@ -109,17 +112,43 @@ jobs:
           name: windows-zip
           path: iptv-windows.zip
 
+  # Surum numarasi (pubspec.yaml) her artirildiginda Release otomatik yayinlanir.
+  # Yalnizca kalici anahtarla imzalanmis APK'lar yayinlanir; aksi halde
+  # uygulama ici guncelleme imza uyusmazligindan calismazdi.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' && needs.android.outputs.signed == 'true'
     needs: [android, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+
+      - name: Surum etiketini hesapla
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -1)
+          [ -n "$v" ] || { echo "pubspec.yaml surumu okunamadi"; exit 1; }
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$v zaten yayinlanmis: atlandi"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.ver.outputs.exists == 'false'
+        uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+
+      - if: steps.ver.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: dist/*

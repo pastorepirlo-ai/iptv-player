@@ -40,7 +40,11 @@ flutter run -d windows
 ## Güncelleme
 Menü → **Sürüm ve yenilikler…** → **Güncellemeleri denetle**. Uygulama yalnızca bu düğmeye basınca
 GitHub Releases sayfasına bakar; indirilen dosya GitHub'ın verdiği SHA-256 ile doğrulanmadan kurulmaz.
-Güncelleme bulunması için `v0.3.0` gibi bir etiketle **Release** yayınlanmış olmalıdır.
-Android'de sürümlerin her seferinde aynı anahtarla imzalanması gerekir (`tool/android_signing.py`,
-anahtar ve parolalar yalnızca GitHub Secrets'ta tutulur, depoya yazılmaz).
+
+Yeni sürüm yayınlamak: `pubspec.yaml` ve `lib/version.dart` içindeki sürüm numarasını artırıp `main`'e
+göndermek yeterli; CI `vX.Y.Z` Release'ini kendisi oluşturur (aynı sürüm zaten yayınlanmışsa atlar).
+Release yalnızca kalıcı anahtarla imzalanmış APK ile yayınlanır; çünkü Android, farklı anahtarla
+imzalanmış sürümü mevcut kurulumun üstüne kurmaz. Bunun için GitHub Secrets'ta
+`ANDROID_KEYSTORE_BASE64` ve `ANDROID_KEYSTORE_PASSWORD` tanımlı olmalıdır
+(`tool/android_signing.py`). Anahtar ve parola depoya yazılmaz; anahtarın yedeği sizde durur.
 
