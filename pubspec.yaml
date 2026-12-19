@@ -17,7 +17,6 @@ dependencies:
   shared_preferences: ^2.3.3
   path_provider: ^2.1.5
   xml: ^6.5.0
-  file_picker: ">=8.1.2"
   window_manager: ^0.4.3
 
 dev_dependencies:

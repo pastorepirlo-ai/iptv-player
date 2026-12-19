@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -116,12 +115,6 @@ class _AddSourcePageState extends State<AddSourcePage> {
     super.dispose();
   }
 
-  Future<void> _pickFile() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.any);
-    final path = res?.files.single.path;
-    if (path != null) setState(() => _filePath = path);
-  }
-
   String _defaultName() {
     switch (_type) {
       case SourceType.m3uUrl:
@@ -206,7 +199,6 @@ class _AddSourcePageState extends State<AddSourcePage> {
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: SourceType.m3uUrl, label: Text('M3U link')),
-              ButtonSegment(value: SourceType.m3uFile, label: Text('M3U dosya')),
               ButtonSegment(value: SourceType.xtream, label: Text('Xtream')),
             ],
             selected: {_type},
@@ -235,12 +227,6 @@ class _AddSourcePageState extends State<AddSourcePage> {
                 hintText: 'http://...',
                 border: OutlineInputBorder(),
               ),
-            ),
-          if (_type == SourceType.m3uFile)
-            OutlinedButton.icon(
-              icon: const Icon(Icons.folder_open),
-              label: Text(_filePath == null ? 'Dosya seç' : _defaultName()),
-              onPressed: _busy ? null : _pickFile,
             ),
           if (_type == SourceType.xtream) ...[
             TextField(
