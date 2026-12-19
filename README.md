@@ -36,3 +36,11 @@ python tool/patch_android.py
 flutter pub get
 flutter run -d windows
 ```
+
+## Güncelleme
+Menü → **Sürüm ve yenilikler…** → **Güncellemeleri denetle**. Uygulama yalnızca bu düğmeye basınca
+GitHub Releases sayfasına bakar; indirilen dosya GitHub'ın verdiği SHA-256 ile doğrulanmadan kurulmaz.
+Güncelleme bulunması için `v0.3.0` gibi bir etiketle **Release** yayınlanmış olmalıdır.
+Android'de sürümlerin her seferinde aynı anahtarla imzalanması gerekir (`tool/android_signing.py`,
+anahtar ve parolalar yalnızca GitHub Secrets'ta tutulur, depoya yazılmaz).
+

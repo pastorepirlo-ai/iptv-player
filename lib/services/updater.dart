@@ -187,7 +187,10 @@ class UpdateService {
     } on http.ClientException {
       throw const UpdateException('Ağ bağlantısı kurulamadı');
     }
-    if (res.statusCode == 404) return null; // henuz Release yok
+    if (res.statusCode == 404) {
+      // "Guncelsin" demek yanlis olur: henuz hic Release yayimlanmamis.
+      throw const UpdateException('Henüz yayımlanmış bir sürüm bulunamadı');
+    }
     if (res.statusCode == 403 || res.statusCode == 429) {
       throw const UpdateException('GitHub istek sınırına ulaşıldı, sonra tekrar dene');
     }

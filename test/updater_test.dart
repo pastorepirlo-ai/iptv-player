@@ -173,8 +173,11 @@ void main() {
           'https://api.github.com/repos/$_repo/releases/latest');
     });
 
-    test('henuz Release yoksa (404) null', () async {
-      expect(await svc((_) => http.Response('', 404)).latestNewer('0.2.0'), isNull);
+    test('henuz Release yoksa (404) "guncel" denmez, hata mesaji verilir', () async {
+      await expectLater(
+        svc((_) => http.Response('', 404)).latestNewer('0.2.0'),
+        throwsA(isA<UpdateException>()),
+      );
     });
 
     test('istek siniri ve sunucu hatasi anlasilir mesaj verir', () async {

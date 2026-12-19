@@ -16,6 +16,9 @@ const List<ChangelogEntry> kChangelog = [
         'hata mesajlarında şifre ve sunucu görünmez.',
     'Android yedeklemesi kapatıldı.',
     'Sürüm ve yenilikler penceresi ile saklanan verinin sürümlenmesi eklendi.',
+    'Uygulama içi güncelleme eklendi: GitHub sürümleri denetlenir, indirilen dosya SHA-256 ile '
+        'doğrulanır. Windows\'ta hata olursa eski sürüme dönülür. Android\'de kurulum, '
+        'sürümler kalıcı bir anahtarla imzalanana kadar çalışmaz.',
   ]),
   ChangelogEntry('0.1.0', '2026-12-19', [
     'M3U linki, M3U dosyası ve Xtream Codes desteği.',
