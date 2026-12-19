@@ -36,12 +36,91 @@ void main() {
       }
     });
 
+    test('okuma suresi cache-secs ile de sinirlanir (onbellek aciksa o gecerlidir)', () {
+      double secs(BufferProfile b) => double.parse(bufferProps(b)['cache-secs']!);
+      expect(secs(BufferProfile.large), 60);
+      expect(secs(BufferProfile.medium), 20);
+      expect(secs(BufferProfile.lowLatency), 2);
+      expect(secs(BufferProfile.standard), greaterThan(1e6));
+    });
+
     test('her profilin adi ve aciklamasi var', () {
       for (final b in BufferProfile.values) {
         expect(b.label, isNotEmpty);
         expect(b.hint, isNotEmpty);
       }
     });
+  });
+
+  group('video cozucu', () {
+    test('mpv degerleri', () {
+      expect(HwDec.auto.mpvValue, 'auto-safe');
+      expect(HwDec.copy.mpvValue, 'auto-copy');
+      expect(HwDec.software.mpvValue, 'no');
+    });
+
+    test('her secenegin adi ve aciklamasi var', () {
+      for (final h in HwDec.values) {
+        expect(h.label, isNotEmpty);
+        expect(h.hint, isNotEmpty);
+      }
+    });
+  });
+
+  group('takilma bekcisi', () {
+    bool st(int idleSec, int limit, {bool adv = true}) => isStalled(
+          idle: Duration(seconds: idleSec),
+          seconds: limit,
+          advancedOnce: adv,
+        );
+
+    test('sinira kadar takilmis sayilmaz, sinirda sayilir', () {
+      expect(st(11, 12), isFalse);
+      expect(st(12, 12), isTrue);
+      expect(st(60, 12), isTrue);
+    });
+
+    test('kapaliyken (0) hic tetiklenmez', () {
+      expect(st(9999, 0), isFalse);
+    });
+
+    test('yayin henuz ilerlemediyse acilis icin ek sure taninir', () {
+      expect(st(12, 12, adv: false), isFalse);
+      expect(st(12 + kStallOpenGrace - 1, 12, adv: false), isFalse);
+      expect(st(12 + kStallOpenGrace, 12, adv: false), isTrue);
+    });
+
+    test('secenekler: kapali ile baslar, artan sirada', () {
+      expect(kStallChoices.first, 0);
+      final sorted = [...kStallChoices]..sort();
+      expect(kStallChoices, sorted);
+      expect(kNetTimeoutChoices, contains(kMpvNetTimeout));
+    });
+  });
+
+  group('yeniden baglanmada adres degisimi', () {
+    bool alt(int attempt, {LiveFormat f = LiveFormat.auto, bool has = true}) =>
+        useAltOnReconnect(format: f, hasAlt: has, attempt: attempt);
+
+    test('otomatikte 1. deneme ilk adres, 2. alternatif, 3. ilk adres', () {
+      expect(alt(1), isFalse);
+      expect(alt(2), isTrue);
+      expect(alt(3), isFalse);
+      expect(alt(4), isTrue);
+    });
+
+    test('TS/HLS secili ya da alternatif adres yoksa asla degismez', () {
+      for (final f in [LiveFormat.ts, LiveFormat.hls]) {
+        expect(alt(2, f: f), isFalse);
+      }
+      expect(alt(2, has: false), isFalse);
+    });
+  });
+
+  test('guvenilirlik satiri', () {
+    expect(reliabilityLine(2, 5), 'Takılma: 2 · Yeniden bağlanma: 5');
+    expect(kFfReconnectOpts, contains('reconnect=1'));
+    expect(kFfReconnectOpts.contains(' '), isFalse);
   });
 
   group('dil', () {

@@ -17,6 +17,65 @@ enum LiveFormat {
   final String hint;
 }
 
+/// Video cozucu. [auto] cihazin donanim cozucusu; [copy] donanim cozucu ama
+/// goruntu islemciye kopyalanir (bazi cihazlarda donma ve bozulmayi giderir);
+/// [software] yalnizca islemci.
+enum HwDec {
+  auto('Otomatik', 'Cihazın donanım çözücüsü', 'auto-safe'),
+  copy('Uyumlu', 'Donanım çözücü, görüntü kopyalanarak (donma ve bozulmada dene)', 'auto-copy'),
+  software('Yazılım', 'Yalnızca işlemci (güçlü cihaz gerekir)', 'no');
+
+  const HwDec(this.label, this.hint, this.mpvValue);
+
+  final String label;
+  final String hint;
+
+  /// mpv `hwdec` degeri.
+  final String mpvValue;
+}
+
+/// Takilma bekcisi secenekleri (saniye; 0 kapali).
+const List<int> kStallChoices = [0, 8, 12, 20, 30];
+
+/// Ag zaman asimi secenekleri (saniye). mpv'nin varsayilani 60'tir.
+const List<int> kNetTimeoutChoices = [5, 10, 20, 30, 60];
+
+/// mpv'nin kendi ag zaman asimi varsayilani (saniye).
+const int kMpvNetTimeout = 60;
+
+/// ffmpeg'in kendi yeniden baglanma ayari (HTTP akislari icin).
+const String kFfReconnectOpts =
+    'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5';
+
+/// Yayin acilirken ilk goruntu icin taninan ek bekleme (saniye).
+const int kStallOpenGrace = 15;
+
+/// Konum bu sureden uzun ilerlemediyse yayin takilmis sayilir. Yayin henuz
+/// hic ilerlemediyse (aciliyor) ek bekleme taninir. [seconds] 0 ise hicbir
+/// zaman takilmis sayilmaz.
+bool isStalled({
+  required Duration idle,
+  required int seconds,
+  required bool advancedOnce,
+}) {
+  if (seconds <= 0) return false;
+  final limit = seconds + (advancedOnce ? 0 : kStallOpenGrace);
+  return idle >= Duration(seconds: limit);
+}
+
+/// Otomatik biciminde, yeniden baglanmada sirayla TS ve HLS denenir:
+/// 1. deneme ilk adres, 2. alternatif adres, 3. ilk adres... [attempt] 1'den baslar.
+bool useAltOnReconnect({
+  required LiveFormat format,
+  required bool hasAlt,
+  required int attempt,
+}) =>
+    format == LiveFormat.auto && hasAlt && attempt.isEven;
+
+/// Oynatici uzerindeki istatistik kutusunun son satiri.
+String reliabilityLine(int stalls, int reconnects) =>
+    'Takılma: $stalls · Yeniden bağlanma: $reconnects';
+
 /// Oynatilacak adresi secer. [alt] true ise (otomatik yedek deneme) alternatif
 /// adres kullanilir. Yalnizca canli yayinda ve alternatif adres varsa
 /// [format] etkili olur.
@@ -90,7 +149,9 @@ enum BufferProfile {
   final String hint;
 }
 
-/// Profilin mpv degerleri (secenek adi -> deger).
+/// Profilin mpv degerleri (secenek adi -> deger). mpv'de onbellek aciksa
+/// (agdan yayinda varsayilan) okuma suresini `cache-secs` belirler;
+/// `demuxer-readahead-secs` yalnizca onbellek kapaliyken gecerlidir.
 Map<String, String> bufferProps(BufferProfile p) {
   switch (p) {
     case BufferProfile.standard:
@@ -98,6 +159,7 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-readahead-secs': '1',
         'demuxer-max-bytes': '32MiB',
         'demuxer-max-back-bytes': '150MiB',
+        'cache-secs': '1000000000',
         'cache-pause': 'yes',
       };
     case BufferProfile.medium:
@@ -105,6 +167,7 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-readahead-secs': '20',
         'demuxer-max-bytes': '64MiB',
         'demuxer-max-back-bytes': '16MiB',
+        'cache-secs': '20',
         'cache-pause': 'yes',
       };
     case BufferProfile.large:
@@ -112,6 +175,7 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-readahead-secs': '60',
         'demuxer-max-bytes': '150MiB',
         'demuxer-max-back-bytes': '50MiB',
+        'cache-secs': '60',
         'cache-pause': 'yes',
       };
     case BufferProfile.lowLatency:
@@ -119,6 +183,7 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-readahead-secs': '1',
         'demuxer-max-bytes': '8MiB',
         'demuxer-max-back-bytes': '4MiB',
+        'cache-secs': '2',
         'cache-pause': 'no',
       };
   }

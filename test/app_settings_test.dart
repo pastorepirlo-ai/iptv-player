@@ -80,10 +80,13 @@ void main() {
       expect(s.userAgent, isNull);
       expect(s.liveFormat, LiveFormat.auto);
       expect(s.epgShiftHours, 0);
-      expect(s.softwareDecode, isFalse);
+      expect(s.hwdec, HwDec.auto);
       expect(s.deinterlace, isFalse);
       expect(s.audioLang, isNull);
       expect(s.subLang, isNull);
+      expect(s.stallSeconds, 12);
+      expect(s.netTimeoutSec, 20);
+      expect(s.ffReconnect, isTrue);
     });
 
     test('eski surumden kalan ayar metni yeni alanlari varsayilana birakir', () {
@@ -109,10 +112,13 @@ void main() {
         userAgent: 'MyPlayer/2.0',
         liveFormat: LiveFormat.ts,
         epgShiftHours: 3,
-        softwareDecode: true,
+        hwdec: HwDec.copy,
         deinterlace: true,
         audioLang: 'rus',
         subLang: 'tur',
+        stallSeconds: 20,
+        netTimeoutSec: 10,
+        ffReconnect: false,
       );
       final r = AppSettings.parse(s.encode());
       expect(r.autoReconnect, isFalse);
@@ -122,7 +128,10 @@ void main() {
       expect(r.userAgent, 'MyPlayer/2.0');
       expect(r.liveFormat, LiveFormat.ts);
       expect(r.epgShiftHours, 3);
-      expect(r.softwareDecode, isTrue);
+      expect(r.hwdec, HwDec.copy);
+      expect(r.stallSeconds, 20);
+      expect(r.netTimeoutSec, 10);
+      expect(r.ffReconnect, isFalse);
       expect(r.deinterlace, isTrue);
       expect(r.audioLang, 'rus');
       expect(r.subLang, 'tur');
@@ -132,7 +141,7 @@ void main() {
       final s = AppSettings.parse(
         '{"skipSeconds":60,"autoReconnect":"evet","reconnectTries":99,'
         '"reconnectDelaySec":0,"bufferProfile":"dev","userAgent":"a\\nb",'
-        '"liveFormat":"mp4","epgShiftHours":-40,"softwareDecode":1,'
+        '"liveFormat":"mp4","epgShiftHours":-40,"softwareDecode":1,"stallSeconds":7,"netTimeoutSec":3,"ffReconnect":"x",'
         '"deinterlace":"x","audioLang":"klingon","subLang":7}',
       );
       expect(s.skipSeconds, 60);
@@ -143,7 +152,10 @@ void main() {
       expect(s.userAgent, isNull);
       expect(s.liveFormat, LiveFormat.auto);
       expect(s.epgShiftHours, 0);
-      expect(s.softwareDecode, isFalse);
+      expect(s.hwdec, HwDec.auto);
+      expect(s.stallSeconds, 12);
+      expect(s.netTimeoutSec, 20);
+      expect(s.ffReconnect, isTrue);
       expect(s.deinterlace, isFalse);
       expect(s.audioLang, isNull);
       expect(s.subLang, isNull);
@@ -159,6 +171,26 @@ void main() {
       final t = AppSettings.parse('{"reconnectTries":10,"epgShiftHours":12}');
       expect(t.reconnectTries, kMaxReconnectTries);
       expect(t.epgShiftHours, kMaxEpgShift);
+    });
+
+    test('v0.3.0 yazilim cozucu ayari yeni cozucu secimine tasinir', () {
+      expect(AppSettings.parse('{"softwareDecode":true}').hwdec, HwDec.software);
+      expect(AppSettings.parse('{"softwareDecode":false}').hwdec, HwDec.auto);
+      expect(
+        AppSettings.parse('{"softwareDecode":true,"hwdec":"copy"}').hwdec,
+        HwDec.copy,
+      );
+      expect(AppSettings.parse('{"hwdec":"yok"}').hwdec, HwDec.auto);
+    });
+
+    test('takilma bekcisi ve ag zaman asimi yalniz listedeki degerleri kabul eder', () {
+      for (final n in kStallChoices) {
+        expect(AppSettings.parse('{"stallSeconds":$n}').stallSeconds, n);
+      }
+      for (final n in kNetTimeoutChoices) {
+        expect(AppSettings.parse('{"netTimeoutSec":$n}').netTimeoutSec, n);
+      }
+      expect(AppSettings.parse('{"stallSeconds":0}').stallSeconds, 0);
     });
 
     test('copyWith: temizleme bayraklari', () {

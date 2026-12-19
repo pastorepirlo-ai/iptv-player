@@ -22,7 +22,37 @@ class PlayerExtraSettings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 32),
-        const Text('Bağlantı', style: _heading),
+        const Text('Bağlantı ve takılma koruması', style: _heading),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            icon: const Icon(Icons.shield_outlined),
+            label: const Text('Kararlı yayın ayarlarını uygula'),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await app.updateSettings(s.copyWith(
+                autoReconnect: true,
+                reconnectTries: 5,
+                reconnectDelaySec: 2,
+                stallSeconds: 12,
+                netTimeoutSec: 20,
+                ffReconnect: true,
+                bufferProfile: BufferProfile.large,
+              ));
+              messenger.showSnackBar(const SnackBar(
+                content: Text(
+                    'Uygulandı: yeniden bağlanma 5x, takılma bekçisi 12 sn, büyük arabellek.'),
+              ));
+            },
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Yeniden bağlanma, takılma bekçisi, ağ zaman aşımı ve büyük arabelleği bir '
+          'seferde önerilen değerlere getirir.',
+          style: _hint,
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Canlı yayın koparsa yeniden bağlan'),
@@ -65,10 +95,64 @@ class PlayerExtraSettings extends StatelessWidget {
           const SizedBox(height: 6),
           const Text(
             'Yayın 30 saniye kesintisiz sürerse deneme sayacı sıfırlanır. '
+            'Otomatik biçimde ikinci denemede diğer adres (TS ↔ HLS) denenir. '
             'Oynatıcıdaki ⋮ menüsünden yayını elle de yenileyebilirsin.',
             style: _hint,
           ),
+          const SizedBox(height: 14),
+          const Text('Takılma bekçisi'),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final n in kStallChoices)
+                ChoiceChip(
+                  label: Text(n == 0 ? 'Kapalı' : '$n sn'),
+                  selected: s.stallSeconds == n,
+                  onSelected: (_) =>
+                      app.updateSettings(s.copyWith(stallSeconds: n)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Canlı yayında görüntü bu kadar saniye ilerlemezse (bağlantı sessizce '
+            'takıldıysa) yayın kendiliğinden yeniden bağlanır. Duraklattığında karışmaz. '
+            'Kısa değer daha hızlı kurtarır ama yavaş açılan kanalda gereksiz yenileme yapabilir.',
+            style: _hint,
+          ),
         ],
+        const SizedBox(height: 14),
+        const Text('Ağ zaman aşımı'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final n in kNetTimeoutChoices)
+              ChoiceChip(
+                label: Text('$n sn'),
+                selected: s.netTimeoutSec == n,
+                onSelected: (_) =>
+                    app.updateSettings(s.copyWith(netTimeoutSec: n)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Sunucu veri göndermeyi bıraktığında bağlantının ne kadar sonra '
+          'hata vereceği (60 sn: eski davranış). Kısa değer takılmayı daha çabuk fark eder.',
+          style: _hint,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Kısa kopmalarda bağlantıyı sürdür'),
+          subtitle: const Text(
+              'ffmpeg bağlantı koparsa yayını kesmeden yeniden bağlanır. Sonraki yayında etkili olur'),
+          value: s.ffReconnect,
+          onChanged: (v) => app.updateSettings(s.copyWith(ffReconnect: v)),
+        ),
         const Divider(height: 32),
         const Text('Yayın arabelleği', style: _heading),
         const SizedBox(height: 8),
@@ -113,13 +197,24 @@ class PlayerExtraSettings extends StatelessWidget {
         ),
         const Divider(height: 32),
         const Text('Görüntü çözücü', style: _heading),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Yazılım çözücü kullan'),
-          subtitle: const Text(
-              'Görüntü bozuk ya da siyahsa dene. Sonraki yayında etkili olur'),
-          value: s.softwareDecode,
-          onChanged: (v) => app.updateSettings(s.copyWith(softwareDecode: v)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final h in HwDec.values)
+              ChoiceChip(
+                label: Text(h.label),
+                selected: s.hwdec == h,
+                onSelected: (_) => app.updateSettings(s.copyWith(hwdec: h)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${s.hwdec.hint}. Görüntü donuyor, bozuluyor ya da siyah kalıyorsa '
+          '"Uyumlu"yu dene. Sonraki yayında etkili olur.',
+          style: _hint,
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

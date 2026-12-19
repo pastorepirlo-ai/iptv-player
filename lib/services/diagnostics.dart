@@ -61,7 +61,9 @@ String buildDiagnosticReport({
         'yeniden bağlanma=${settings.autoReconnect ? '${settings.reconnectTries}x/${settings.reconnectDelaySec} sn' : 'kapalı'}, '
         'tampon=${settings.bufferProfile.name}, canlı biçim=${settings.liveFormat.name}, '
         'EPG kaydırma=${settings.epgShiftHours} sa, '
-        'yazılım çözücü=${settings.softwareDecode}, deinterlace=${settings.deinterlace}, '
+        'çözücü=${settings.hwdec.name}, deinterlace=${settings.deinterlace}, '
+        'takılma bekçisi=${settings.stallSeconds} sn, ağ zaman aşımı=${settings.netTimeoutSec} sn, '
+        'ffmpeg yeniden bağlanma=${settings.ffReconnect}, '
         'özel User-Agent=${settings.userAgent == null ? 'yok' : 'var'}');
 
   final recent = errors.reversed.take(maxErrors).toList();

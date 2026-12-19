@@ -3,7 +3,8 @@ import 'dart:convert';
 import '../models.dart';
 import 'play_options.dart';
 
-export 'play_options.dart' show BufferProfile, LiveFormat;
+export 'play_options.dart'
+    show BufferProfile, HwDec, LiveFormat, kNetTimeoutChoices, kStallChoices;
 
 /// Ileri/geri atlama suresi secenekleri (saniye).
 const List<int> kSkipChoices = [5, 10, 15, 30, 60];
@@ -33,10 +34,13 @@ class AppSettings {
     this.userAgent,
     this.liveFormat = LiveFormat.auto,
     this.epgShiftHours = 0,
-    this.softwareDecode = false,
+    this.hwdec = HwDec.auto,
     this.deinterlace = false,
     this.audioLang,
     this.subLang,
+    this.stallSeconds = 12,
+    this.netTimeoutSec = 20,
+    this.ffReconnect = true,
   });
 
   /// Dizide bolum bitince siradaki bolume gec.
@@ -70,8 +74,8 @@ class AppSettings {
   /// EPG saat kaydirma (saat, -12..12).
   final int epgShiftHours;
 
-  /// Donanim cozumu yerine yazilim cozumu kullan.
-  final bool softwareDecode;
+  /// Video cozucu (donanim, uyumlu ya da yazilim).
+  final HwDec hwdec;
 
   /// Goruntu serit (deinterlace) filtresi.
   final bool deinterlace;
@@ -79,6 +83,15 @@ class AppSettings {
   /// Varsayilan ses ve altyazi dili ([kLangChoices] anahtari, null: otomatik).
   final String? audioLang;
   final String? subLang;
+
+  /// Canli yayinda goruntu bu kadar saniye ilerlemezse yeniden baglan (0: kapali).
+  final int stallSeconds;
+
+  /// Ag okuma zaman asimi (saniye). Takili bir baglanti bu surede hata verir.
+  final int netTimeoutSec;
+
+  /// ffmpeg'in kendi yeniden baglanmasi (kisa kopmalarda yayini surdurur).
+  final bool ffReconnect;
 
   AppSettings copyWith({
     bool? autoPlayNext,
@@ -94,12 +107,15 @@ class AppSettings {
     bool clearUserAgent = false,
     LiveFormat? liveFormat,
     int? epgShiftHours,
-    bool? softwareDecode,
+    HwDec? hwdec,
     bool? deinterlace,
     String? audioLang,
     bool clearAudioLang = false,
     String? subLang,
     bool clearSubLang = false,
+    int? stallSeconds,
+    int? netTimeoutSec,
+    bool? ffReconnect,
   }) =>
       AppSettings(
         autoPlayNext: autoPlayNext ?? this.autoPlayNext,
@@ -114,10 +130,13 @@ class AppSettings {
         userAgent: clearUserAgent ? null : (userAgent ?? this.userAgent),
         liveFormat: liveFormat ?? this.liveFormat,
         epgShiftHours: epgShiftHours ?? this.epgShiftHours,
-        softwareDecode: softwareDecode ?? this.softwareDecode,
+        hwdec: hwdec ?? this.hwdec,
         deinterlace: deinterlace ?? this.deinterlace,
         audioLang: clearAudioLang ? null : (audioLang ?? this.audioLang),
         subLang: clearSubLang ? null : (subLang ?? this.subLang),
+        stallSeconds: stallSeconds ?? this.stallSeconds,
+        netTimeoutSec: netTimeoutSec ?? this.netTimeoutSec,
+        ffReconnect: ffReconnect ?? this.ffReconnect,
       );
 
   Map<String, dynamic> toJson() => {
@@ -132,10 +151,13 @@ class AppSettings {
         'userAgent': userAgent,
         'liveFormat': liveFormat.name,
         'epgShiftHours': epgShiftHours,
-        'softwareDecode': softwareDecode,
+        'hwdec': hwdec.name,
         'deinterlace': deinterlace,
         'audioLang': audioLang,
         'subLang': subLang,
+        'stallSeconds': stallSeconds,
+        'netTimeoutSec': netTimeoutSec,
+        'ffReconnect': ffReconnect,
       };
 
   String encode() => jsonEncode(toJson());
@@ -158,7 +180,10 @@ class AppSettings {
       final rec = j['autoReconnect'];
       final buf = j['bufferProfile'];
       final fmt = j['liveFormat'];
-      final sw = j['softwareDecode'];
+      final hw = j['hwdec'];
+      // v0.3.0'dan kalan eski ayar: yazilim cozucu acik/kapali.
+      final legacySw = j['softwareDecode'];
+      final ff = j['ffReconnect'];
       final di = j['deinterlace'];
       return AppSettings(
         autoPlayNext: auto is bool ? auto : d.autoPlayNext,
@@ -178,10 +203,19 @@ class AppSettings {
             LiveFormat.values.where((t) => t.name == fmt).firstOrNull ?? d.liveFormat,
         epgShiftHours:
             _clampInt(j['epgShiftHours'], kMinEpgShift, kMaxEpgShift, d.epgShiftHours),
-        softwareDecode: sw is bool ? sw : d.softwareDecode,
+        hwdec: HwDec.values.where((t) => t.name == hw).firstOrNull ??
+            (legacySw == true ? HwDec.software : d.hwdec),
         deinterlace: di is bool ? di : d.deinterlace,
         audioLang: validLang(j['audioLang']),
         subLang: validLang(j['subLang']),
+        stallSeconds: j['stallSeconds'] is int && kStallChoices.contains(j['stallSeconds'])
+            ? j['stallSeconds'] as int
+            : d.stallSeconds,
+        netTimeoutSec:
+            j['netTimeoutSec'] is int && kNetTimeoutChoices.contains(j['netTimeoutSec'])
+                ? j['netTimeoutSec'] as int
+                : d.netTimeoutSec,
+        ffReconnect: ff is bool ? ff : d.ffReconnect,
       );
     } catch (_) {
       return d;

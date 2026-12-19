@@ -107,8 +107,14 @@ class _StatsPanelState extends State<StatsPanel> {
     if (_busy) return;
     _busy = true;
     try {
-      final stats = await context.read<AppState>().readStats();
-      if (mounted) setState(() => _lines = statsLines(stats));
+      final app = context.read<AppState>();
+      final stats = await app.readStats();
+      if (mounted) {
+        setState(() => _lines = [
+              ...statsLines(stats),
+              reliabilityLine(app.stallCount, app.reconnectCount),
+            ]);
+      }
     } finally {
       _busy = false;
     }

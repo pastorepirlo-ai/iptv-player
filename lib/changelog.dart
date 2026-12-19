@@ -8,6 +8,15 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.1', '2026-12-20', [
+    'Canlı yayında donma için takılma koruması: görüntü 12 saniye (ayarlanabilir) ilerlemezse '
+        'yayın kendiliğinden yeniden bağlanır. Duraklattığında karışmaz.',
+    'Yeniden bağlanmada ikinci denemede diğer adres (TS ↔ HLS) denenir.',
+    'Ağ zaman aşımı (varsayılan 20 sn) ve ffmpeg\'in kısa kopmalarda bağlantıyı sürdürmesi eklendi.',
+    'Görüntü çözücü seçimi: Otomatik / Uyumlu / Yazılım. "Uyumlu", bazı cihazlarda görüntü donmasını giderir.',
+    'Arabellek profilleri artık okuma süresini (20 / 60 sn) gerçekten sınırlıyor.',
+    'Ayarlar → Oynatıcı: "Kararlı yayın ayarlarını uygula" düğmesi. Yayın bilgisi kutusunda takılma ve yeniden bağlanma sayısı görünür.',
+  ]),
   ChangelogEntry('0.3.0', '2026-12-20', [
     'Uygulamanın adı "Dilmurod iptv" oldu.',
     'Canlı yayın koparsa kendiliğinden yeniden bağlanır (deneme sayısı ve bekleme Ayarlar → Oynatıcı\'dan). '

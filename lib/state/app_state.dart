@@ -144,6 +144,16 @@ class AppState extends ChangeNotifier {
   /// Yeniden baglanma sirasi (arayuzde "1/3" gostermek icin).
   int get reconnectAttempt => _reconnectUsed;
 
+  /// Takilma bekcisi: canli yayinda konum ilerlemezse yeniden baglanir.
+  /// Sayaclar uygulama acik oldugu surece tutulur (istatistik kutusunda gorunur).
+  int stallCount = 0;
+  int reconnectCount = 0;
+  Timer? _watchdog;
+  StreamSubscription<Duration>? _posSub;
+  Duration _lastPos = Duration.zero;
+  DateTime _lastAdvance = DateTime.now();
+  bool _advancedOnce = false;
+
   /// Izlendi olarak isaretlenen film/bolum anahtarlari.
   Set<String> _watched = {};
 
@@ -186,11 +196,25 @@ class AppState extends ChangeNotifier {
     for (final e in picture.entries) {
       if (e.value != 0) await _setProp(e.key, e.value);
     }
-    // Yalnizca varsayilandan farkli oynatici ayarlari uygulanir.
-    await _syncPlayerProps(const AppSettings(), settings);
+    // mpv'nin kendi varsayilanindan farkli olan oynatici ayarlari uygulanir.
+    await _syncPlayerProps(
+      const AppSettings(netTimeoutSec: kMpvNetTimeout, ffReconnect: false),
+      settings,
+    );
 
     _errSub = player.stream.error.listen(_onPlayerError);
+    // Canli yayinda goruntu ilerlemesini izler (takilma bekcisi).
+    _posSub = player.stream.position.listen((p) {
+      if (p != _lastPos) {
+        _lastPos = p;
+        _lastAdvance = DateTime.now();
+        _advancedOnce = true;
+      }
+    });
+    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
     _playSub = player.stream.playing.listen((p) {
+      // Duraklatmadan donunce bekleme suresi yeniden baslar.
+      if (p) _lastAdvance = DateTime.now();
       if (p && playerError != null) {
         playerError = null;
         notifyListeners();
@@ -437,8 +461,14 @@ class AppState extends ChangeNotifier {
   /// ozellik sessizce atlanir. Donanim cozucu ve dil tercihi bir sonraki
   /// yayinda etkili olur.
   Future<void> _syncPlayerProps(AppSettings old, AppSettings now) async {
-    if (old.softwareDecode != now.softwareDecode) {
-      await _setStr('hwdec', now.softwareDecode ? 'no' : 'auto-safe');
+    if (old.hwdec != now.hwdec) {
+      await _setStr('hwdec', now.hwdec.mpvValue);
+    }
+    if (old.netTimeoutSec != now.netTimeoutSec) {
+      await _setStr('network-timeout', now.netTimeoutSec.toString());
+    }
+    if (old.ffReconnect != now.ffReconnect) {
+      await _setStr('stream-lavf-o', now.ffReconnect ? kFfReconnectOpts : '');
     }
     if (old.deinterlace != now.deinterlace) {
       await _setStr('deinterlace', now.deinterlace ? 'yes' : 'no');
@@ -1301,6 +1331,9 @@ class AppState extends ChangeNotifier {
     current = c;
     playerError = null;
     _triedAlt = alt;
+    _lastPos = Duration.zero;
+    _lastAdvance = DateTime.now();
+    _advancedOnce = false;
     if (!alt && !auto) _touchRecent(c);
     notifyListeners();
     final url = chooseStreamUrl(
@@ -1404,10 +1437,44 @@ class AppState extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      unawaited(play(cur, auto: true));
+      reconnectCount++;
+      // Otomatik biciminde 2., 4. ... denemede diger adres (TS <-> HLS) denenir.
+      final useAlt = useAltOnReconnect(
+        format: settings.liveFormat,
+        hasAlt: cur.altUrl != null,
+        attempt: _reconnectUsed,
+      );
+      unawaited(play(cur, auto: true, alt: useAlt));
     });
     notifyListeners();
     return true;
+  }
+
+  /// Canli yayinda konum [AppSettings.stallSeconds] suredir ilerlemiyorsa
+  /// (baglanti sessizce takildi) yayini yeniden baglar. Kullanici yayini
+  /// duraklattiysa karismaz.
+  void _checkStall() {
+    final c = current;
+    if (c == null || c.type != ContentType.live) return;
+    if (!settings.autoReconnect || reconnectWaiting) return;
+    if (!player.state.playing || playerError != null) return;
+    final idle = DateTime.now().difference(_lastAdvance);
+    if (!isStalled(
+      idle: idle,
+      seconds: settings.stallSeconds,
+      advancedOnce: _advancedOnce,
+    )) {
+      return;
+    }
+    stallCount++;
+    _lastAdvance = DateTime.now(); // ayni takilma icin tekrar tetiklenmesin
+    _logPlayerError('Yayın takıldı (${idle.inSeconds} sn)');
+    if (_scheduleReconnect()) return;
+    // Deneme hakki bitti: durdur, "Tekrar dene" dugmesi gorunsun.
+    reconnecting = false;
+    playerError = 'Yayın takıldı';
+    notifyListeners();
+    unawaited(player.pause());
   }
 
   /// Yayin 30 sn kesintisiz surerse yeniden baglanma sayaci sifirlanir.
@@ -1650,6 +1717,8 @@ class AppState extends ChangeNotifier {
     _progTimer?.cancel();
     _reconnectTimer?.cancel();
     _stableTimer?.cancel();
+    _watchdog?.cancel();
+    _posSub?.cancel();
     _tick?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();
