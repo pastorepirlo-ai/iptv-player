@@ -11,6 +11,14 @@ void openItem(BuildContext context, Channel item) {
   final app = context.read<AppState>();
   switch (item.type) {
     case ContentType.series:
+      if (item.url.isNotEmpty) {
+        // "Devam edenler"den gelen tek bolum: dogrudan oynat.
+        app.play(item);
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const WatchPage()),
+        );
+        break;
+      }
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => SeriesPage(series: item)),
       );

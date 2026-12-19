@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../services/app_settings.dart';
 import '../services/diagnostics.dart';
+import '../services/library_prefs.dart';
 import '../services/xtream_api.dart';
 import '../state/app_state.dart';
 import '../version.dart';
@@ -565,6 +566,61 @@ class _GeneralSection extends StatelessWidget {
           'Uygulama açılırken ve liste değiştirirken bu bölüm açılır. '
           'Listede içeriği yoksa dolu olan bölüme geçilir.',
           style: _hint,
+        ),
+        const SizedBox(height: 24),
+        const Text('Gizli kategoriler', style: _heading),
+        const SizedBox(height: 6),
+        const Text(
+          'Kategoriyi gizlemek için kenar çubuğunda üzerine uzun bas '
+          '(Windows\'ta sağ tık). Ülke adına uzun basarsan o ülkenin tüm '
+          'kategorileri gizlenir.',
+          style: _hint,
+        ),
+        const SizedBox(height: 8),
+        _HiddenCategories(app: app),
+      ],
+    );
+  }
+}
+
+String _typeName(ContentType t) => _sectionLabel(t);
+
+class _HiddenCategories extends StatelessWidget {
+  const _HiddenCategories({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      for (final k in app.hiddenCats.toList()..sort())
+        if (parseHiddenKey(k) != null) (k, parseHiddenKey(k)!),
+    ];
+    if (items.isEmpty) return const Text('Gizlenen kategori yok.');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (key, h) in items)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '${h.country} · ${h.group}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(_typeName(h.type)),
+            trailing: TextButton(
+              onPressed: () => app.unhideCategory(key),
+              child: const Text('Geri getir'),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: app.unhideAll,
+            child: const Text('Hepsini göster'),
+          ),
         ),
       ],
     );

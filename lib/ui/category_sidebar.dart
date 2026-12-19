@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models.dart';
 import '../state/app_state.dart';
+import 'reorder_sheet.dart';
 
 /// Ulke -> kategori listesi (sol panel ya da alttan acilan sayfa).
 class CategorySidebar extends StatefulWidget {
@@ -30,9 +32,10 @@ class _CategorySidebarState extends State<CategorySidebar> {
     required VoidCallback onTap,
     double indent = 0,
     Widget? trailingAction,
+    VoidCallback? onMenu,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return ListTile(
+    final tile = ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
       contentPadding: EdgeInsets.only(left: 16 + indent, right: 14),
@@ -47,7 +50,41 @@ class _CategorySidebarState extends State<CategorySidebar> {
               : Text('$count',
                   style: const TextStyle(color: Colors.white54, fontSize: 12))),
       onTap: onTap,
+      onLongPress: onMenu,
     );
+    if (onMenu == null) return tile;
+    // Windows'ta sag tik, telefonda uzun basma.
+    return GestureDetector(onSecondaryTap: onMenu, child: tile);
+  }
+
+  Future<void> _confirmHide(
+    BuildContext context,
+    AppState app,
+    String country,
+    List<String> groups,
+    String what,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gizlensin mi?'),
+        content: Text(
+          '$what\n\nBu kategori listelerde ve aramada görünmez. '
+          'Geri getirmek için: Ayarlar → Genel → Gizli kategoriler.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Gizle'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await app.hideCategories(country, groups);
   }
 
   @override
@@ -71,23 +108,40 @@ class _CategorySidebarState extends State<CategorySidebar> {
             key: ValueKey('${app.section.name}|${n.name}|${q.isEmpty}'),
             initiallyExpanded: here || q.isNotEmpty,
             tilePadding: const EdgeInsets.only(left: 16, right: 14),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    n.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: here ? FontWeight.w700 : FontWeight.w500,
+            title: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: () => _confirmHide(
+                context,
+                app,
+                n.name,
+                [for (final e in n.cats) e.name],
+                '${n.name}: tüm kategoriler (${n.cats.length})',
+              ),
+              onSecondaryTap: () => _confirmHide(
+                context,
+                app,
+                n.name,
+                [for (final e in n.cats) e.name],
+                '${n.name}: tüm kategoriler (${n.cats.length})',
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      n.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: here ? FontWeight.w700 : FontWeight.w500,
+                      ),
                     ),
                   ),
-                ),
-                if (n.count != null)
-                  Text('${n.count}',
-                      style:
-                          const TextStyle(color: Colors.white54, fontSize: 12)),
-              ],
+                  if (n.count != null)
+                    Text('${n.count}',
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 12)),
+                ],
+              ),
             ),
             children: [
               _row(
@@ -106,6 +160,13 @@ class _CategorySidebarState extends State<CategorySidebar> {
                   selected: here && app.category == e.name,
                   indent: 12,
                   onTap: () => _pick(app, n.name, e.name),
+                  onMenu: () => _confirmHide(
+                    context,
+                    app,
+                    n.name,
+                    [e.name],
+                    '${n.name} · ${e.name}',
+                  ),
                 ),
             ],
           ),
@@ -152,7 +213,34 @@ class _CategorySidebarState extends State<CategorySidebar> {
                 count: app.favoriteCount,
                 selected: app.country == kFav,
                 onTap: () => _pick(app, kFav),
+                trailingAction: app.favoriteCount < 2
+                    ? null
+                    : IconButton(
+                        tooltip: 'Sırala',
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        icon: const Icon(Icons.swap_vert),
+                        onPressed: () => showFavoritesReorder(context),
+                      ),
               ),
+              if (app.section != ContentType.live)
+                _row(
+                  context: context,
+                  icon: Icons.play_circle_outline,
+                  label: 'Devam edenler',
+                  count: app.continueCount,
+                  selected: app.country == kContinue,
+                  onTap: () => _pick(app, kContinue),
+                  trailingAction: app.continueCount == 0
+                      ? null
+                      : IconButton(
+                          tooltip: 'Listeyi temizle',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 18,
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: app.clearContinue,
+                        ),
+                ),
               _row(
                 context: context,
                 icon: Icons.history,

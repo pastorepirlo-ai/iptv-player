@@ -14,6 +14,8 @@ import '../services/app_settings.dart';
 import '../services/country.dart';
 import '../services/diagnostics.dart';
 import '../services/epg_service.dart';
+import '../services/item_info.dart';
+import '../services/library_prefs.dart';
 import '../services/m3u_parser.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
@@ -25,6 +27,7 @@ import '../services/xtream_api.dart';
 const String kAll = '__all__';
 const String kFav = '__fav__';
 const String kRecent = '__recent__';
+const String kContinue = '__continue__';
 
 /// Kategori satiri. [count] null ise henuz yuklenmedigi icin bilinmiyor.
 class CountEntry {
@@ -81,6 +84,17 @@ class AppState extends ChangeNotifier {
 
   Map<String, Channel> favorites = {};
   List<Channel> recents = [];
+
+  /// Film ve bolumlerde kaldigi yer (en yeni sonda).
+  Map<String, ProgressEntry> _progress = {};
+
+  /// Gizlenen kategoriler (bkz. hiddenCategoryKey).
+  Set<String> hiddenCats = {};
+
+  /// Uyku taymeri bitis zamani; null ise kapali.
+  DateTime? sleepAt;
+  Timer? _sleepTimer;
+  Timer? _progTimer;
 
   Channel? current;
   List<Channel> _queue = [];
@@ -153,6 +167,8 @@ class AppState extends ChangeNotifier {
     _doneSub = player.stream.completed.listen((done) {
       if (done && settings.autoPlayNext && current?.type == ContentType.series) zap(1);
     });
+    // Film/bolumde kaldigi yeri 10 saniyede bir kaydet.
+    _progTimer = Timer.periodic(const Duration(seconds: 10), (_) => _flushProgress());
     // Program bilgisinin (simdi/sonra) dakikada bir yenilenmesi icin.
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (epg.isNotEmpty) notifyListeners();
@@ -163,8 +179,7 @@ class AppState extends ChangeNotifier {
     active = sources.where((s) => s.id == startId).firstOrNull ??
         sources.where((s) => s.id == id).firstOrNull ??
         (sources.isNotEmpty ? sources.first : null);
-    favorites = active == null ? {} : _storage.loadFavorites(active!.id);
-    recents = active == null ? [] : _storage.loadRecents(active!.id);
+    _loadLibrary();
     ready = true;
     notifyListeners();
 
@@ -301,13 +316,14 @@ class AppState extends ChangeNotifier {
       await _storage.saveSources(next);
       sources = next;
       await _storage.setActiveSourceId(s.id);
+      _flushProgress();
       await player.stop();
       active = s;
       current = null;
+      _infoFutures.clear();
       epg = {};
       error = null;
-      favorites = _storage.loadFavorites(s.id);
-      recents = _storage.loadRecents(s.id);
+      _loadLibrary();
       section = settings.startSection;
       country = kAll;
       category = kAll;
@@ -325,6 +341,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> selectSource(PlaylistSource s) async {
     if (active?.id == s.id) return;
+    _flushProgress();
     active = s;
     await _storage.setActiveSourceId(s.id);
     await _reset();
@@ -332,6 +349,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> removeSource(PlaylistSource s) async {
+    _flushProgress();
     final next = sources.where((x) => x.id != s.id).toList();
     try {
       await _storage.saveSources(next);
@@ -459,13 +477,13 @@ class AppState extends ChangeNotifier {
     epg = {};
     current = null;
     _queue = [];
+    _infoFutures.clear();
     error = null;
     section = settings.startSection;
     country = kAll;
     category = kAll;
     query = '';
-    favorites = active == null ? {} : _storage.loadFavorites(active!.id);
-    recents = active == null ? [] : _storage.loadRecents(active!.id);
+    _loadLibrary();
     notifyListeners();
   }
 
@@ -508,6 +526,7 @@ class AppState extends ChangeNotifier {
   List<CountryNode> _buildTree(List<Channel> inSection) {
     final counts = <String, Map<String, int>>{};
     for (final c in inSection) {
+      if (_isHidden(c)) continue;
       final m = counts.putIfAbsent(c.country, () => <String, int>{});
       m[c.group] = (m[c.group] ?? 0) + 1;
     }
@@ -528,6 +547,7 @@ class AppState extends ChangeNotifier {
     final cats = _lazyCats[section] ?? const <LazyCat>[];
     final groups = <String, Map<String, bool>>{}; // ulke -> grup -> yuklendi mi
     for (final lc in cats) {
+      if (_isHiddenCat(lc.type, lc.country, lc.group)) continue;
       final m = groups.putIfAbsent(lc.country, () => <String, bool>{});
       final done = _loadedCats.contains(lc.key);
       m[lc.group] = (m[lc.group] ?? true) && done;
@@ -552,14 +572,22 @@ class AppState extends ChangeNotifier {
     return out;
   }
 
+  bool _isHiddenCat(ContentType t, String country, String group) =>
+      hiddenCats.isNotEmpty &&
+      hiddenCats.contains(hiddenCategoryKey(t, country, group));
+
+  bool _isHidden(Channel c) => _isHiddenCat(c.type, c.country, c.group);
+
   void _applyFilter() {
-    final inSection = channels.where((c) => c.type == section).toList();
+    final inSection =
+        channels.where((c) => c.type == section && !_isHidden(c)).toList();
     sectionCount = inSection.length;
     tree = _buildTree(inSection);
 
     if (country != kAll &&
         country != kFav &&
         country != kRecent &&
+        country != kContinue &&
         !tree.any((n) => n.name == country)) {
       country = kAll;
       category = kAll;
@@ -569,7 +597,10 @@ class AppState extends ChangeNotifier {
       country = tree.first.name;
       category = tree.first.cats.isEmpty ? kAll : tree.first.cats.first.name;
     }
-    if (country != kFav && country != kAll && country != kRecent) {
+    if (country != kFav &&
+        country != kAll &&
+        country != kRecent &&
+        country != kContinue) {
       final node = tree.firstWhere((n) => n.name == country);
       if (category != kAll && !node.cats.any((e) => e.name == category)) {
         category = kAll;
@@ -581,6 +612,8 @@ class AppState extends ChangeNotifier {
       it = favorites.values.where((c) => c.type == section);
     } else if (country == kRecent) {
       it = recents.where((c) => c.type == section);
+    } else if (country == kContinue) {
+      it = continueItems;
     } else {
       it = inSection;
       if (country != kAll) it = it.where((c) => c.country == country);
@@ -616,6 +649,7 @@ class AppState extends ChangeNotifier {
     if (!lazySection ||
         country == kFav ||
         country == kRecent ||
+        country == kContinue ||
         country == kAll) {
       return;
     }
@@ -625,6 +659,7 @@ class AppState extends ChangeNotifier {
             c.country == country && (category == kAll || c.group == category))
         .where((c) =>
             !_loadedCats.contains(c.key) && !_loadingCats.contains(c.key))
+        .where((c) => !_isHiddenCat(c.type, c.country, c.group))
         .toList();
     if (targets.isEmpty) return;
 
@@ -715,6 +750,7 @@ class AppState extends ChangeNotifier {
     };
     if (country == kFav) return 'Favori $what';
     if (country == kRecent) return 'Son izlenen $what';
+    if (country == kContinue) return 'Devam eden $what';
     if (country == kAll) return 'Tüm $what';
     if (category == kAll) return country;
     return '$country · $category';
@@ -723,6 +759,7 @@ class AppState extends ChangeNotifier {
   String get emptyMessage {
     if (country == kFav) return 'Henüz favori yok';
     if (country == kRecent) return 'Henüz izlediğin bir şey yok';
+    if (country == kContinue) return 'Yarım bıraktığın bir şey yok';
     if (lazySection && query.trim().isEmpty && !catLoading) {
       return 'Bu kategoride içerik yok';
     }
@@ -770,6 +807,7 @@ class AppState extends ChangeNotifier {
     if (s.isEmpty) return const [];
     final out = <Channel>[];
     for (final c in channels) {
+      if (_isHidden(c)) continue;
       if (c.name.toLowerCase().contains(s)) {
         out.add(c);
         if (out.length >= limit) break;
@@ -851,14 +889,33 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------------- Diziler
 
   /// Dizinin bolumlerini dondurur (M3U'da hazir, Xtream'de sunucudan).
-  Future<List<Episode>> loadEpisodes(Channel series) async {
+  Future<List<Episode>> loadEpisodes(Channel series) async =>
+      (await loadSeries(series)).episodes;
+
+  /// Dizinin bolumleri ve konu/tur/oyuncu bilgisi.
+  Future<SeriesData> loadSeries(Channel series) async {
     final local = series.episodes;
-    if (local != null) return local;
+    if (local != null) return SeriesData(local, null);
     final id = series.seriesId;
     final api = _api();
-    if (api == null || id == null) return [];
-    return api.seriesEpisodes(id);
+    if (api == null || id == null) return const SeriesData([], null);
+    return api.seriesData(id);
   }
+
+  final Map<String, Future<ItemInfo?>> _infoFutures = {};
+
+  /// Filmin konusu, turu ve oyunculari (yalnizca Xtream). Sonuc oturum
+  /// boyunca onbellekte tutulur; alinamazsa null.
+  Future<ItemInfo?> movieInfo(Channel c) => _infoFutures.putIfAbsent(c.key, () async {
+        final api = _api();
+        final id = vodIdOf(c.url);
+        if (api == null || id == null) return null;
+        try {
+          return await api.vodInfo(id);
+        } catch (_) {
+          return null;
+        }
+      });
 
   String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -872,14 +929,144 @@ class AppState extends ChangeNotifier {
           country: series.country,
           type: ContentType.series,
           logo: series.logo,
+          plot: e.plot,
         ),
     ];
     await play(_queue[index]);
   }
 
+  // ------------------------------------------- Kaldigi yer, gizleme, siralama
+
+  void _loadLibrary() {
+    final id = active?.id;
+    favorites = id == null ? {} : _storage.loadFavorites(id);
+    recents = id == null ? [] : _storage.loadRecents(id);
+    _progress = id == null
+        ? {}
+        : {for (final e in _storage.loadProgress(id)) e.channel.key: e};
+    hiddenCats = id == null ? {} : _storage.loadHidden(id);
+  }
+
+  /// Oynatilan film/bolumun konumunu kaydeder (canli yayinda bir sey yapmaz).
+  void _flushProgress() {
+    final c = current;
+    final id = active?.id;
+    if (c == null || id == null || c.type == ContentType.live) return;
+    final st = player.state;
+    final next = applyProgress(
+      _progress,
+      c,
+      posMs: st.position.inMilliseconds,
+      durMs: st.duration.inMilliseconds,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    if (identical(next, _progress)) return;
+    _progress = next;
+    unawaited(_storage.saveProgress(id, _progress.values));
+  }
+
+  /// Seçili bölümde yarım kalanlar, en yenisi başta.
+  Iterable<Channel> get continueItems => _progress.values.toList().reversed
+      .map((e) => e.channel)
+      .where((c) => c.type == section);
+
+  int get continueCount => continueItems.length;
+
+  /// Film/bolumun izlenme orani (0..1); kayit yoksa null.
+  double? progressOf(Channel c) {
+    final e = _progress[c.key];
+    return e == null || !worthTracking(e.posMs, e.durMs) ? null : e.fraction;
+  }
+
+  Future<void> clearContinue() async {
+    _progress = {
+      for (final e in _progress.entries)
+        if (e.value.channel.type != section) e.key: e.value,
+    };
+    _applyFilter();
+    notifyListeners();
+    final id = active?.id;
+    if (id != null) await _storage.saveProgress(id, _progress.values);
+  }
+
+  Future<void> _saveHidden() async {
+    _applyFilter();
+    notifyListeners();
+    final id = active?.id;
+    if (id != null) await _storage.saveHidden(id, hiddenCats);
+    unawaited(_ensureLoaded());
+  }
+
+  /// Secili bolumde [groups] kategorilerini gizler.
+  Future<void> hideCategories(String country, Iterable<String> groups) {
+    hiddenCats = {
+      ...hiddenCats,
+      for (final g in groups) hiddenCategoryKey(section, country, g),
+    };
+    return _saveHidden();
+  }
+
+  Future<void> unhideCategory(String key) {
+    hiddenCats = {...hiddenCats}..remove(key);
+    return _saveHidden();
+  }
+
+  Future<void> unhideAll() {
+    hiddenCats = {};
+    return _saveHidden();
+  }
+
+  /// Secili bolumun favorileri (siralama penceresi icin).
+  List<Channel> get sectionFavorites =>
+      favorites.values.where((c) => c.type == section).toList();
+
+  Future<void> reorderFavorites(int oldIndex, int newIndex) async {
+    final next = reorderInSlots<Channel>(
+      favorites.values.toList(),
+      (c) => c.type == section,
+      oldIndex,
+      newIndex,
+    );
+    favorites = {for (final c in next) c.key: c};
+    _applyFilter();
+    notifyListeners();
+    final id = active?.id;
+    if (id != null) await _storage.saveFavorites(id, favorites.values);
+  }
+
+  // -------------------------------------------------------------- Uyku taymeri
+
+  Duration? get sleepRemaining {
+    final at = sleepAt;
+    if (at == null) return null;
+    final d = at.difference(DateTime.now());
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  /// [minutes] dakika sonra oynatmayi duraklatir; null kapatir.
+  void setSleepTimer(int? minutes) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    if (minutes == null) {
+      sleepAt = null;
+    } else {
+      sleepAt = DateTime.now().add(Duration(minutes: minutes));
+      _sleepTimer = Timer(Duration(minutes: minutes), () {
+        sleepAt = null;
+        _sleepTimer = null;
+        _flushProgress();
+        unawaited(player.pause());
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
+
   // ----------------------------------------------------------------- Oynatma
 
   Future<void> play(Channel c, {bool alt = false}) async {
+    // Onceki film/bolumun kaldigi yeri, yeni yayina gecmeden once kaydet.
+    if (current?.key != c.key) _flushProgress();
     current = c;
     playerError = null;
     _triedAlt = alt;
@@ -896,7 +1083,8 @@ class AppState extends ChangeNotifier {
       await player.setAudioTrack(AudioTrack.auto());
       await player.setSubtitleTrack(SubtitleTrack.auto());
     }
-    await player.open(Media(url, httpHeaders: headers));
+    final start = c.type == ContentType.live ? null : resumeStart(_progress[c.key]);
+    await player.open(Media(url, httpHeaders: headers, start: start));
   }
 
   bool _tracksChosen = false;
@@ -971,6 +1159,7 @@ class AppState extends ChangeNotifier {
 
   /// Oynatmayi durdurur (film/dizi sayfasindan cikinca).
   Future<void> stopPlayback() async {
+    _flushProgress();
     current = null;
     playerError = null;
     notifyListeners();
@@ -1086,6 +1275,9 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _flushProgress();
+    _sleepTimer?.cancel();
+    _progTimer?.cancel();
     _tick?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();

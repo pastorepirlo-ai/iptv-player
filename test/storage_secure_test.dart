@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_player/models.dart';
+import 'package:iptv_player/services/library_prefs.dart';
 import 'package:iptv_player/services/secret_store.dart';
 import 'package:iptv_player/services/secrets.dart';
 import 'package:iptv_player/services/storage.dart';
@@ -195,5 +196,48 @@ void main() {
     expect(prefs.getStringList('fav_1')!.join().contains(_pass), isFalse);
     expect(prefs.getStringList('rec_1')!.join().contains(_pass), isFalse);
     expect(storage.loadFavorites('1').values.single.url, c.url);
+  });
+
+  test('kaldigi yer maskeli yazilir ve acik okunur', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    final movie = Channel(
+      name: 'Film',
+      url: '$_server/movie/$_user/$_pass/55.mp4',
+      group: 'Aksiyon',
+      type: ContentType.movie,
+    );
+    await storage.saveProgress('1', [
+      ProgressEntry(channel: movie, posMs: 600000, durMs: 6000000, savedAtMs: 1),
+    ]);
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('prog_1')!.join();
+    expect(raw.contains(_pass), isFalse);
+    expect(raw.contains(_user), isFalse);
+    expect(raw.contains('tv-demo.example'), isFalse);
+
+    final back = storage.loadProgress('1').single;
+    expect(back.channel.url, movie.url);
+    expect(back.posMs, 600000);
+    expect(back.durMs, 6000000);
+  });
+
+  test('gizli kategoriler kaydedilir; kaynak silinince kaldigi yer ve gizli silinir',
+      () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    await storage.saveHidden('1', {'live|TR|Spor', 'movie|TR|Korku'});
+    expect(storage.loadHidden('1'), {'live|TR|Spor', 'movie|TR|Korku'});
+
+    await storage.deleteCache('1');
+    expect(storage.loadHidden('1'), isEmpty);
+    expect(storage.loadProgress('1'), isEmpty);
   });
 }

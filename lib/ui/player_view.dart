@@ -10,6 +10,7 @@ import '../models.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
 import 'player_settings.dart';
+import 'sleep_sheet.dart';
 import 'track_sheet.dart';
 
 class PlayerView extends StatefulWidget {
@@ -331,6 +332,16 @@ class _Overlay extends StatelessWidget {
                               ),
                             ),
                           const Spacer(),
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: app.sleepAt == null
+                                ? 'Uyku zamanlayıcısı'
+                                : 'Uyku zamanlayıcısı (açık)',
+                            icon: Icon(app.sleepAt == null
+                                ? Icons.bedtime_outlined
+                                : Icons.bedtime),
+                            onPressed: () => showSleepSheet(context),
+                          ),
                           IconButton(
                             color: Colors.white,
                             tooltip: 'Ses dili',

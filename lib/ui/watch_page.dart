@@ -2,21 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/item_info.dart';
 import '../state/app_state.dart';
+import 'item_details.dart';
 import 'player_view.dart';
 
 /// Film ya da dizi bolumu izleme sayfasi.
 class WatchPage extends StatelessWidget {
-  const WatchPage({super.key, this.series});
+  const WatchPage({super.key, this.series, this.seriesInfo});
 
   /// Dizi izleniyorsa dizinin kendisi (ozet bilgisi icin).
   final Channel? series;
+
+  /// Dizinin konu/tur/oyuncu bilgisi (biliniyorsa).
+  final ItemInfo? seriesInfo;
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final ch = app.current;
-    final info = series ?? ch;
 
     return PopScope(
       canPop: !app.fullscreen,
@@ -36,7 +40,11 @@ class WatchPage extends StatelessWidget {
               ),
               body: LayoutBuilder(
                 builder: (context, c) {
-                  final details = _Details(info: info);
+                  final details = _Details(
+                    series: series,
+                    seriesInfo: seriesInfo,
+                    current: ch,
+                  );
                   if (c.maxWidth > c.maxHeight) {
                     final w = (c.maxWidth * 0.32).clamp(240.0, 340.0).toDouble();
                     return Row(
@@ -63,45 +71,63 @@ class WatchPage extends StatelessWidget {
 }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.info});
+  const _Details({required this.series, required this.seriesInfo, required this.current});
 
-  final Channel? info;
+  final Channel? series;
+  final ItemInfo? seriesInfo;
+  final Channel? current;
 
   @override
   Widget build(BuildContext context) {
-    final c = info;
-    if (c == null) return const SizedBox.shrink();
-    final rating = double.tryParse((c.rating ?? '').trim()) ?? 0;
-    final chips = <String>[
-      if (c.year != null && c.year!.isNotEmpty) c.year!,
-      if (rating > 0) '★ ${rating.toStringAsFixed(1)}',
-      if (c.country != 'Diğer') c.country,
-      c.group,
-    ];
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          c.name,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final t in chips)
-              Chip(
-                label: Text(t, style: const TextStyle(fontSize: 12)),
-                visualDensity: VisualDensity.compact,
-              ),
+    final cur = current;
+    final ser = series;
+
+    // Dizi bolumu: once bolumun ozeti, sonra dizinin bilgisi.
+    if (ser != null) {
+      final plot = cur?.plot;
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (cur != null)
+            Text(
+              cur.name,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+          if (plot != null && plot.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              plot,
+              style: const TextStyle(color: Colors.white70, height: 1.35),
+            ),
           ],
-        ),
-        if (c.plot != null && c.plot!.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(c.plot!, style: const TextStyle(color: Colors.white70)),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Divider(height: 1),
+          ),
+          Text(
+            'Dizi: ${ser.name}',
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          ItemDetails(base: ser, info: seriesInfo, showTitle: false),
         ],
-      ],
+      );
+    }
+
+    if (cur == null) return const SizedBox.shrink();
+    final app = context.read<AppState>();
+    return FutureBuilder<ItemInfo?>(
+      future: cur.type == ContentType.movie ? app.movieInfo(cur) : null,
+      builder: (context, snap) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ItemDetails(
+            base: cur,
+            info: snap.data,
+            loading: snap.connectionState == ConnectionState.waiting,
+          ),
+        ],
+      ),
     );
   }
 }

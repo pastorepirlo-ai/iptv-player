@@ -8,6 +8,16 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.2.3', '2026-12-20', [
+    'Film ve dizilerde konu, tür, oyuncular, yönetmen, yıl ve puan gösterilir '
+        '(sağlayıcı bilgi veriyorsa). Dizi bölümlerinin kendi özeti de görünür.',
+    'Kaldığın yerden devam: film ve dizi bölümleri yarım bırakılınca aynı yerden açılır. '
+        'Kenar çubuğunda "Devam edenler" listesi var.',
+    'Uyku zamanlayıcısı: oynatıcıdaki ay simgesinden 15–120 dakika seçilir, süre dolunca yayın duraklatılır.',
+    'Kategori gizleme: kenar çubuğunda kategoriye (ya da ülke adına) uzun bas; Windows\'ta sağ tık. '
+        'Geri getirmek için Ayarlar → Genel → Gizli kategoriler.',
+    'Favorileri sürükleyerek sıralama (Favoriler satırındaki ok simgesi).',
+  ]),
   ChangelogEntry('0.2.2', '2026-12-20', [
     'Ayarlar bölümü eklendi (üst çubuktaki dişli simgesi).',
     'Çalma listeleri: düzenleme, bağlantı testi (Xtream için bitiş tarihi ve bağlantı limiti), '

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models.dart';
 import 'country.dart';
+import 'item_info.dart';
 import 'xtream_account.dart';
 
 dynamic _decodeJson(Uint8List bytes) =>
@@ -224,10 +225,18 @@ class XtreamApi {
     return out;
   }
 
+  /// Filmin konusu, turu, oyunculari (get_vod_info). Bilgi yoksa null.
+  Future<ItemInfo?> vodInfo(String vodId) async =>
+      parseVodInfo(await _get('get_vod_info', {'vod_id': vodId}));
+
   /// Bir dizinin tum bolumleri (sezon sirasiyla).
-  Future<List<Episode>> seriesEpisodes(String seriesId) async {
+  Future<List<Episode>> seriesEpisodes(String seriesId) async =>
+      (await seriesData(seriesId)).episodes;
+
+  /// Dizinin bolumleri ve ozet bilgisi (tek istekle).
+  Future<SeriesData> seriesData(String seriesId) async {
     final data = await _get('get_series_info', {'series_id': seriesId});
-    if (data is! Map) return [];
+    if (data is! Map) return const SeriesData([], null);
     final eps = data['episodes'];
     final out = <Episode>[];
 
@@ -269,6 +278,6 @@ class XtreamApi {
       final c = a.season.compareTo(b.season);
       return c != 0 ? c : a.number.compareTo(b.number);
     });
-    return out;
+    return SeriesData(out, parseInfoMap(data['info']));
   }
 }

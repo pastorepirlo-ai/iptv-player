@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/item_info.dart';
 import '../state/app_state.dart';
+import 'item_details.dart';
 import 'watch_page.dart';
 
 /// Bir dizinin sezon ve bolum listesi. Bolume dokununca oynatilir.
@@ -16,13 +18,13 @@ class SeriesPage extends StatefulWidget {
 }
 
 class _SeriesPageState extends State<SeriesPage> {
-  late final Future<List<Episode>> _future;
+  late final Future<SeriesData> _future;
   int? _season;
 
   @override
   void initState() {
     super.initState();
-    _future = context.read<AppState>().loadEpisodes(widget.series);
+    _future = context.read<AppState>().loadSeries(widget.series);
   }
 
   @override
@@ -44,7 +46,7 @@ class _SeriesPageState extends State<SeriesPage> {
           ),
         ],
       ),
-      body: FutureBuilder<List<Episode>>(
+      body: FutureBuilder<SeriesData>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
@@ -62,7 +64,9 @@ class _SeriesPageState extends State<SeriesPage> {
               ),
             );
           }
-          final all = snap.data ?? const <Episode>[];
+          final data = snap.data;
+          final all = data?.episodes ?? const <Episode>[];
+          final info = data?.info;
           if (all.isEmpty) {
             return const Center(child: Text('Bölüm bulunamadı'));
           }
@@ -73,14 +77,32 @@ class _SeriesPageState extends State<SeriesPage> {
 
           return Column(
             children: [
-              if (series.plot != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Text(
-                    series.plot!,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ItemDetails(
+                  base: series,
+                  info: info,
+                  showTitle: false,
+                  maxPlotLines: 4,
+                ),
+              ),
+              if ((info?.plot ?? series.plot) != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => showPlotDialog(
+                      context,
+                      series.name,
+                      [
+                        info?.plot ?? series.plot!,
+                        if (info?.cast != null) '\nOyuncular: ${info!.cast}',
+                        if (info?.director != null) 'Yönetmen: ${info!.director}',
+                      ].join('\n'),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Text('Konunun tamamını oku'),
+                    ),
                   ),
                 ),
               Padding(
@@ -103,6 +125,7 @@ class _SeriesPageState extends State<SeriesPage> {
                     final sub = [e.duration, e.plot]
                         .where((s) => s != null && s.isNotEmpty)
                         .join(' · ');
+                    final hasPlot = e.plot != null && e.plot!.isNotEmpty;
                     return ListTile(
                       leading: CircleAvatar(child: Text('${e.number}')),
                       title: Text(e.title,
@@ -110,12 +133,25 @@ class _SeriesPageState extends State<SeriesPage> {
                       subtitle: sub.isEmpty
                           ? null
                           : Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      trailing: const Icon(Icons.play_arrow),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (hasPlot)
+                            IconButton(
+                              tooltip: 'Bölümün konusu',
+                              icon: const Icon(Icons.info_outline),
+                              onPressed: () =>
+                                  showPlotDialog(context, e.title, e.plot!),
+                            ),
+                          const Icon(Icons.play_arrow),
+                        ],
+                      ),
                       onTap: () {
                         context.read<AppState>().playEpisodes(series, list, i);
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => WatchPage(series: series),
+                            builder: (_) =>
+                                WatchPage(series: series, seriesInfo: info),
                           ),
                         );
                       },

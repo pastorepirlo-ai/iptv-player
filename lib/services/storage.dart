@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import 'library_prefs.dart';
 import 'migrations.dart';
 import 'secret_store.dart';
 import 'secrets.dart';
@@ -298,6 +299,38 @@ class Storage {
     );
   }
 
+  // ------------------------------------------- Kaldigi yer, gizli kategoriler
+
+  /// Film/bolum ilerlemesi (kaynak basina, en yeni sonda). Oynatma adresleri
+  /// favori ve son izlenenlerdeki gibi maskelenerek yazilir.
+  List<ProgressEntry> loadProgress(String sourceId) {
+    final m = _m(sourceId);
+    final out = <ProgressEntry>[];
+    for (final raw in _p.getStringList('prog_$sourceId') ?? const <String>[]) {
+      try {
+        out.add(ProgressEntry.fromJson(
+          m.unmaskJson(jsonDecode(raw)) as Map<String, dynamic>,
+        ));
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> saveProgress(String sourceId, Iterable<ProgressEntry> items) {
+    final m = _m(sourceId);
+    return _p.setStringList(
+      'prog_$sourceId',
+      [for (final e in items) jsonEncode(m.maskJson(e.toJson()))],
+    );
+  }
+
+  /// Gizlenen kategori anahtarlari (yalnizca tur, ulke ve grup adi).
+  Set<String> loadHidden(String sourceId) =>
+      (_p.getStringList('hid_$sourceId') ?? const <String>[]).toSet();
+
+  Future<void> saveHidden(String sourceId, Set<String> keys) =>
+      _p.setStringList('hid_$sourceId', keys.toList()..sort());
+
   // ------------------------------------------------------------------- Ayarlar
 
   /// Uygulamanin en son calistigi surum (guncelleme bildirimi icin).
@@ -402,6 +435,8 @@ class Storage {
     } catch (_) {}
     await _p.remove('fav_$id');
     await _p.remove('rec_$id');
+    await _p.remove('prog_$id');
+    await _p.remove('hid_$id');
   }
 
   /// Secilen M3U dosyasini uygulamanin kendi klasorune kopyalar
