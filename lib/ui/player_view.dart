@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
+import 'player_settings.dart';
 
 class PlayerView extends StatefulWidget {
   const PlayerView({super.key});
@@ -61,6 +62,7 @@ class _PlayerViewState extends State<PlayerView> {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             app.setFullscreen(false),
         const SingleActivator(LogicalKeyboardKey.keyM): () => app.toggleMute(),
+        const SingleActivator(LogicalKeyboardKey.keyA): () => app.cycleScale(),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => app.zap(-1),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => app.zap(1),
         const SingleActivator(LogicalKeyboardKey.pageUp): () => app.zap(-1),
@@ -91,7 +93,12 @@ class _PlayerViewState extends State<PlayerView> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Video(controller: app.video, controls: NoVideoControls),
+                  Video(
+                    controller: app.video,
+                    controls: NoVideoControls,
+                    fit: fitOf(app.scaleMode),
+                    aspectRatio: aspectOf(app.scaleMode),
+                  ),
                   StreamBuilder<bool>(
                     stream: app.player.stream.buffering,
                     initialData: app.player.state.buffering,
@@ -305,6 +312,12 @@ class _Overlay extends StatelessWidget {
                               ),
                             ),
                           const Spacer(),
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: 'Görüntü ayarları',
+                            icon: const Icon(Icons.tune),
+                            onPressed: () => showPlayerSettings(context),
+                          ),
                           IconButton(
                             color: Colors.white,
                             tooltip: 'Tam ekran',

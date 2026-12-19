@@ -38,6 +38,9 @@ class CountryNode {
 
 enum SortMode { server, name, rating, year }
 
+/// Goruntunun ekrana oturtulma bicimi.
+enum ScaleMode { fit, fill, stretch, r169, r43 }
+
 typedef LazyCats = Map<ContentType, List<LazyCat>>;
 
 class AppState extends ChangeNotifier {
@@ -81,6 +84,12 @@ class AppState extends ChangeNotifier {
   double volume = 100;
   bool muted = false;
 
+  // Goruntu: olcekleme ve renk ayarlari (mpv: -100..100).
+  ScaleMode scaleMode = ScaleMode.fit;
+  Map<String, int> picture = {
+    for (final k in Storage.pictureKeys) k: 0,
+  };
+
   Map<String, List<Programme>> epg = {};
   String? _epgUrl;
   bool _epgLoading = false;
@@ -102,6 +111,12 @@ class AppState extends ChangeNotifier {
     sources = _storage.loadSources();
     volume = _storage.volume;
     await player.setVolume(volume);
+    picture = _storage.loadPicture();
+    scaleMode = ScaleMode.values.where((m) => m.name == _storage.scaleMode).firstOrNull ??
+        ScaleMode.fit;
+    for (final e in picture.entries) {
+      if (e.value != 0) await _setProp(e.key, e.value);
+    }
 
     _errSub = player.stream.error.listen(_onPlayerError);
     _playSub = player.stream.playing.listen((p) {
@@ -770,6 +785,41 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await player.setVolume(muted ? 0 : volume);
   }
+
+  // ------------------------------------------------------------------ Goruntu
+
+  Future<void> _setProp(String key, int value) async {
+    try {
+      await (player.platform as dynamic).setProperty(key, value.toString());
+    } catch (_) {
+      // Bu surucu ozelligi desteklemiyorsa sessizce gecilir.
+    }
+  }
+
+  Future<void> setPicture(String key, int value) async {
+    picture = {...picture, key: value};
+    notifyListeners();
+    await _setProp(key, value);
+    await _storage.savePicture(picture);
+  }
+
+  Future<void> resetPicture() async {
+    picture = {for (final k in Storage.pictureKeys) k: 0};
+    notifyListeners();
+    for (final k in Storage.pictureKeys) {
+      await _setProp(k, 0);
+    }
+    await _storage.savePicture(picture);
+  }
+
+  Future<void> setScaleMode(ScaleMode m) async {
+    scaleMode = m;
+    notifyListeners();
+    await _storage.saveScaleMode(m.name);
+  }
+
+  Future<void> cycleScale() =>
+      setScaleMode(ScaleMode.values[(scaleMode.index + 1) % ScaleMode.values.length]);
 
   Future<void> setFullscreen(bool v) async {
     if (fullscreen == v) return;

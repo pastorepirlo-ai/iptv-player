@@ -82,6 +82,27 @@ class Storage {
 
   double get volume => _p.getDouble('volume') ?? 100;
 
+  static const pictureKeys = [
+    'brightness',
+    'contrast',
+    'saturation',
+    'gamma',
+    'hue',
+  ];
+
+  Map<String, int> loadPicture() =>
+      {for (final k in pictureKeys) k: _p.getInt('pic_$k') ?? 0};
+
+  Future<void> savePicture(Map<String, int> m) async {
+    for (final e in m.entries) {
+      await _p.setInt('pic_${e.key}', e.value);
+    }
+  }
+
+  String? get scaleMode => _p.getString('scale');
+
+  Future<void> saveScaleMode(String name) => _p.setString('scale', name);
+
   Future<void> saveVolume(double v) => _p.setDouble('volume', v);
 
   Future<Directory> _dir() async {
