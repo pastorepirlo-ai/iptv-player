@@ -1,0 +1,199 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iptv_player/models.dart';
+import 'package:iptv_player/services/secret_store.dart';
+import 'package:iptv_player/services/secrets.dart';
+import 'package:iptv_player/services/storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// Butun degerler uydurmadir.
+const _server = 'http://tv-demo.example:8080';
+const _user = 'demo_user';
+const _pass = 'demo_pass_1';
+
+const _legacy = PlaylistSource(
+  id: '1',
+  name: 'Demo',
+  type: SourceType.xtream,
+  url: _server,
+  username: _user,
+  password: _pass,
+  epgUrl: 'http://tv-demo.example:8080/xmltv.php',
+);
+
+Channel _channel() => Channel(
+      name: 'Kanal',
+      url: '$_server/live/$_user/$_pass/7.ts',
+      group: 'Haber',
+      country: 'TR',
+      type: ContentType.live,
+    );
+
+/// Yazma isteklerini reddeden depo (guvenli depo bozuk gibi).
+class _BrokenStore implements SecretStore {
+  @override
+  Future<String?> read(String key) async => null;
+
+  @override
+  Future<void> write(String key, String value) async =>
+      throw const SecretStoreException('Güvenli depoya yazılamadı');
+
+  @override
+  Future<void> delete(String key) async {}
+}
+
+Future<Storage> _open(SecretStore store, Map<String, Object> prefs) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  final s = Storage(secrets: store);
+  await s.init();
+  return s;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('eski acik metin kayit guvenli depoya tasinir', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {
+      'sources': jsonEncode([_legacy.toJson()]),
+    });
+
+    final list = await storage.loadSources();
+    expect(list.single.password, _pass);
+    expect(storage.warning, isNull);
+
+    // Sifre ve adres guvenli depoda.
+    expect(store.data[secretKey('1', 'pass')], _pass);
+    expect(store.data[secretKey('1', 'user')], _user);
+    expect(store.data[secretKey('1', 'url')], _server);
+
+    // Tercihlerde acik metin kalmaz.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('sources'), isFalse);
+    final index = prefs.getString('sources_v2')!;
+    expect(index.contains(_pass), isFalse);
+    expect(index.contains(_user), isFalse);
+    expect(index.contains('tv-demo.example'), isFalse);
+  });
+
+  test('tasimadan sonra tekrar acinca ayni kaynak okunur', () async {
+    final store = MemorySecretStore();
+    var storage = await _open(store, {
+      'sources': jsonEncode([_legacy.toJson()]),
+    });
+    await storage.loadSources();
+
+    final prefs = await SharedPreferences.getInstance();
+    final snapshot = {
+      for (final k in prefs.getKeys()) k: prefs.get(k)!,
+    };
+    storage = await _open(store, snapshot);
+    final again = await storage.loadSources();
+    expect(again.single.url, _server);
+    expect(again.single.username, _user);
+    expect(again.single.password, _pass);
+    expect(again.single.epgUrl, _legacy.epgUrl);
+  });
+
+  test('tasima basarisiz olursa eski kayit korunur ve uyari verilir', () async {
+    final storage = await _open(_BrokenStore(), {
+      'sources': jsonEncode([_legacy.toJson()]),
+    });
+    final list = await storage.loadSources();
+    expect(list.single.password, _pass);
+    expect(storage.warning, isNotNull);
+    expect(storage.warning!.contains(_pass), isFalse);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('sources'), isTrue);
+    expect(prefs.containsKey('sources_v2'), isFalse);
+  });
+
+  test('saveSources sifreyi tercihlere yazmaz', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in prefs.getKeys()) {
+      final v = prefs.get(k).toString();
+      expect(v.contains(_pass), isFalse, reason: k);
+      expect(v.contains('tv-demo.example'), isFalse, reason: k);
+    }
+    expect(store.data[secretKey('1', 'pass')], _pass);
+  });
+
+  test('guvenli depo yazilamazsa saveSources atar, acik metne dusmez', () async {
+    final storage = await _open(_BrokenStore(), {});
+    await storage.loadSources();
+    await expectLater(
+      storage.saveSources([_legacy]),
+      throwsA(isA<SecretStoreException>()),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('sources'), isFalse);
+    expect(prefs.containsKey('sources_v2'), isFalse);
+  });
+
+  test('silinen kaynagin sifreleri depodan da silinir', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+    expect(store.data, isNotEmpty);
+
+    await storage.saveSources([]);
+    expect(store.data.keys.where((k) => k.startsWith('iptv.1.')), isEmpty);
+  });
+
+  test('favoriler maskeli yazilir ve acik okunur', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    final c = _channel();
+    await storage.saveFavorites('1', [c]);
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('fav_1')!.join();
+    expect(raw.contains(_pass), isFalse);
+    expect(raw.contains(_user), isFalse);
+    expect(raw.contains('tv-demo.example'), isFalse);
+
+    final back = storage.loadFavorites('1').values.single;
+    expect(back.url, c.url);
+  });
+
+  test('son izlenenler maskeli yazilir ve acik okunur', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    final c = _channel();
+    await storage.saveRecents('1', [c]);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('rec_1')!.join().contains(_pass), isFalse);
+    expect(storage.loadRecents('1').single.url, c.url);
+  });
+
+  test('tasima sirasinda eski favori ve son izlenenler maskelenir', () async {
+    final c = _channel();
+    final store = MemorySecretStore();
+    final storage = await _open(store, {
+      'sources': jsonEncode([_legacy.toJson()]),
+      'fav_1': [jsonEncode(c.toJson())],
+      'rec_1': [jsonEncode(c.toJson())],
+    });
+    await storage.loadSources();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('fav_1')!.join().contains(_pass), isFalse);
+    expect(prefs.getStringList('rec_1')!.join().contains(_pass), isFalse);
+    expect(storage.loadFavorites('1').values.single.url, c.url);
+  });
+}

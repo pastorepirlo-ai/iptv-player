@@ -22,3 +22,15 @@ pubspec.lock
 .vscode/
 *.iml
 .DS_Store
+
+# Maxfiy dosyalar: asla commit edilmez
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+.env
+.env.*
+secrets/

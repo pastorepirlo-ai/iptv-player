@@ -13,6 +13,8 @@ import '../models.dart';
 import '../services/country.dart';
 import '../services/epg_service.dart';
 import '../services/m3u_parser.dart';
+import '../services/secret_store.dart';
+import '../services/secrets.dart';
 import '../services/storage.dart';
 import '../services/xtream_api.dart';
 
@@ -110,7 +112,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> init() async {
     await _storage.init();
-    sources = _storage.loadSources();
+    sources = await _storage.loadSources();
     volume = _storage.volume;
     await player.setVolume(volume);
     picture = _storage.loadPicture();
@@ -146,6 +148,13 @@ class AppState extends ChangeNotifier {
 
     if (active != null) {
       await _openSource(active!, useCache: true);
+    }
+    // Guvenli depo uyarisi (ornegin sifreler tasinamadi) en sonda gosterilir,
+    // cunku _openSource hata metnini temizler.
+    final warn = _storage.warning;
+    if (warn != null && error == null) {
+      error = warn;
+      notifyListeners();
     }
   }
 
@@ -265,8 +274,10 @@ class AppState extends ChangeNotifier {
       final noCats = cats.values.every((l) => l.isEmpty);
       if (r.channels.isEmpty && noCats) return 'Listede içerik bulunamadı';
 
-      sources = [...sources, s];
-      await _storage.saveSources(sources);
+      // Once guvenli depoya yaz; basarisiz olursa kaynak listesine eklenmez.
+      final next = [...sources, s];
+      await _storage.saveSources(next);
+      sources = next;
       await _storage.setActiveSourceId(s.id);
       await player.stop();
       active = s;
@@ -299,8 +310,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> removeSource(PlaylistSource s) async {
-    sources = sources.where((x) => x.id != s.id).toList();
-    await _storage.saveSources(sources);
+    final next = sources.where((x) => x.id != s.id).toList();
+    try {
+      await _storage.saveSources(next);
+    } on SecretStoreException catch (e) {
+      error = e.message;
+      notifyListeners();
+      return;
+    }
+    sources = next;
     await _storage.deleteCache(s.id);
     if (active?.id == s.id) {
       active = sources.isNotEmpty ? sources.first : null;
@@ -902,9 +920,15 @@ class AppState extends ChangeNotifier {
     }
     if (e is HandshakeException) return 'Güvenli bağlantı kurulamadı';
     if (e is FormatException) return 'Liste okunamadı (biçim hatalı)';
+    if (e is SecretStoreException) return e.message;
     final s = e.toString();
-    return s.startsWith('Exception: ') ? s.substring(11) : s;
+    final text = s.startsWith('Exception: ') ? s.substring(11) : s;
+    // Adres, kullanici adi ve sifre hata metinlerinde gorunmesin.
+    return redactSecrets(text, maskers: _storage.allMaskers);
   }
+
+  /// Arayuzun gosterebilecegi, gizli bilgisi temizlenmis hata metni.
+  String describeError(Object e) => _friendly(e);
 
   @override
   void dispose() {

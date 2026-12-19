@@ -55,7 +55,8 @@ class _SeriesPageState extends State<SeriesPage> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Bölümler alınamadı.\n${snap.error}',
+                  'Bölümler alınamadı.\n'
+                  '${context.read<AppState>().describeError(snap.error!)}',
                   textAlign: TextAlign.center,
                 ),
               ),
