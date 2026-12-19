@@ -8,6 +8,11 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.2.1', '2026-12-19', [
+    'Oynatıcıya ses dili seçimi eklendi.',
+    'Oynatıcıya altyazı seçimi eklendi (altyazı boyutu ekrana göre ayarlanır).',
+    'Android sürümleri kalıcı bir anahtarla imzalanabilecek şekilde hazırlandı.',
+  ]),
   ChangelogEntry('0.2.0', '2026-12-19', [
     'Sunucu adresi, kullanıcı adı ve şifre artık şifreli güvenli depoda saklanıyor '
         '(Android Keystore / Windows).',

@@ -10,6 +10,7 @@ import '../models.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
 import 'player_settings.dart';
+import 'track_sheet.dart';
 
 class PlayerView extends StatefulWidget {
   const PlayerView({super.key});
@@ -93,11 +94,23 @@ class _PlayerViewState extends State<PlayerView> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Video(
-                    controller: app.video,
-                    controls: NoVideoControls,
-                    fit: fitOf(app.scaleMode),
-                    aspectRatio: aspectOf(app.scaleMode),
+                  LayoutBuilder(
+                    builder: (context, box) => Video(
+                      controller: app.video,
+                      controls: NoVideoControls,
+                      fit: fitOf(app.scaleMode),
+                      aspectRatio: aspectOf(app.scaleMode),
+                      // Altyazi boyutu ekran genisligine gore (telefonda 32 px cok buyuk).
+                      subtitleViewConfiguration: SubtitleViewConfiguration(
+                        style: TextStyle(
+                          height: 1.3,
+                          fontSize: (box.maxWidth / 28).clamp(14.0, 30.0),
+                          color: Colors.white,
+                          backgroundColor: const Color(0xaa000000),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+                      ),
+                    ),
                   ),
                   StreamBuilder<bool>(
                     stream: app.player.stream.buffering,
@@ -312,6 +325,20 @@ class _Overlay extends StatelessWidget {
                               ),
                             ),
                           const Spacer(),
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: 'Ses dili',
+                            icon: const Icon(Icons.audiotrack),
+                            onPressed: () =>
+                                showTrackSheet(context, TrackKind.audio),
+                          ),
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: 'Altyazı',
+                            icon: const Icon(Icons.subtitles),
+                            onPressed: () =>
+                                showTrackSheet(context, TrackKind.subtitle),
+                          ),
                           IconButton(
                             color: Colors.white,
                             tooltip: 'Görüntü ayarları',

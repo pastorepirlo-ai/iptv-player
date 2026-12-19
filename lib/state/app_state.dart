@@ -788,7 +788,25 @@ class AppState extends ChangeNotifier {
       'User-Agent': c.userAgent ?? kUserAgent,
       if (c.referrer != null) 'Referer': c.referrer!,
     };
+    // Onceki yayinda secilen ses/altyazi izi yeni yayinda yoksa sessiz kalmasin.
+    if (_tracksChosen) {
+      _tracksChosen = false;
+      await player.setAudioTrack(AudioTrack.auto());
+      await player.setSubtitleTrack(SubtitleTrack.auto());
+    }
     await player.open(Media(url, httpHeaders: headers));
+  }
+
+  bool _tracksChosen = false;
+
+  Future<void> setAudioTrack(AudioTrack t) async {
+    _tracksChosen = true;
+    await player.setAudioTrack(t);
+  }
+
+  Future<void> setSubtitleTrack(SubtitleTrack t) async {
+    _tracksChosen = true;
+    await player.setSubtitleTrack(t);
   }
 
   void _onPlayerError(String err) {
