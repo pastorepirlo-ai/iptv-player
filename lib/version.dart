@@ -1,7 +1,7 @@
 /// Uygulama surumu. pubspec.yaml'daki `version: X.Y.Z+N` ile ayni olmali
 /// (test/migrations_test.dart bunu kontrol eder).
-const String kAppVersion = '0.2.3';
-const int kAppBuild = 5;
+const String kAppVersion = '0.2.4';
+const int kAppBuild = 6;
 
 /// Iki surum metnini karsilastirir: a < b ise negatif, esitse 0, a > b ise pozitif.
 /// `v` oneki ve `+derleme` eki yok sayilir; eksik parcalar 0 kabul edilir

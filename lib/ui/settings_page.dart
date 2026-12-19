@@ -578,6 +578,114 @@ class _GeneralSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _HiddenCategories(app: app),
+        const SizedBox(height: 24),
+        const _TmdbCard(),
+      ],
+    );
+  }
+}
+
+class _TmdbCard extends StatefulWidget {
+  const _TmdbCard();
+
+  @override
+  State<_TmdbCard> createState() => _TmdbCardState();
+}
+
+class _TmdbCardState extends State<_TmdbCard> {
+  final TextEditingController _key = TextEditingController();
+  bool _busy = false;
+  String? _msg;
+  bool _ok = false;
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(AppState app, String? key) async {
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    final err = await app.setTmdbKey(key);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = err == null;
+      _msg = err ?? (app.tmdbEnabled ? 'Anahtar çalışıyor ve kaydedildi.' : 'Anahtar silindi.');
+      if (err == null) _key.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Film ve dizi bilgisi (TMDb)', style: _heading),
+        const SizedBox(height: 6),
+        const Text(
+          'Sağlayıcı bir filmin ya da dizinin konusunu vermezse TMDb\'den alınır. '
+          'Ücretsiz anahtarı themoviedb.org sitesinde hesabınla Ayarlar → API '
+          'bölümünden alabilirsin ("API Anahtarı" ya da "API Okuma Erişim Belirteci" olur). '
+          'TMDb\'ye yalnızca film/dizi adı ve yıl gönderilir; liste adresin, kullanıcı adın '
+          've şifren gönderilmez.',
+          style: _hint,
+        ),
+        const SizedBox(height: 10),
+        Text(
+          app.tmdbEnabled ? 'Durum: anahtar kayıtlı' : 'Durum: anahtar yok',
+          style: const TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _key,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: app.tmdbEnabled ? 'Yeni anahtar' : 'TMDb anahtarı',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: (_busy || _key.text.trim().isEmpty)
+                  ? null
+                  : () => _save(app, _key.text),
+              child: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Kaydet ve test et'),
+            ),
+            if (app.tmdbEnabled)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _save(app, null),
+                child: const Text('Anahtarı sil'),
+              ),
+          ],
+        ),
+        if (_msg != null) ...[
+          const SizedBox(height: 8),
+          Text(_msg!, style: TextStyle(color: _ok ? Colors.greenAccent : scheme.error)),
+        ],
+        const SizedBox(height: 10),
+        const Text(
+          'Bu ürün TMDB API\'sini kullanır ancak TMDB tarafından onaylanmamıştır.',
+          style: _hint,
+        ),
       ],
     );
   }

@@ -299,6 +299,29 @@ class Storage {
     );
   }
 
+  // ------------------------------------------------------------ TMDb anahtari
+
+  static const String _tmdbKeyName = 'iptv.app.tmdb';
+
+  /// TMDb anahtari yalnizca guvenli depoda durur (kaynaktan bagimsiz).
+  Future<String?> readTmdbKey() async {
+    try {
+      final v = await _secrets.read(_tmdbKeyName);
+      return v == null || v.isEmpty ? null : v;
+    } on SecretStoreException {
+      return null;
+    }
+  }
+
+  Future<void> writeTmdbKey(String key) async {
+    await _secrets.write(_tmdbKeyName, key);
+    if (await _secrets.read(_tmdbKeyName) != key) {
+      throw const SecretStoreException('Güvenli depo doğrulaması başarısız');
+    }
+  }
+
+  Future<void> deleteTmdbKey() => _secrets.delete(_tmdbKeyName);
+
   // ------------------------------------------- Kaldigi yer, gizli kategoriler
 
   /// Film/bolum ilerlemesi (kaynak basina, en yeni sonda). Oynatma adresleri

@@ -240,4 +240,26 @@ void main() {
     expect(storage.loadHidden('1'), isEmpty);
     expect(storage.loadProgress('1'), isEmpty);
   });
+
+  test('TMDb anahtari yalnizca guvenli depoda durur', () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    expect(await storage.readTmdbKey(), isNull);
+
+    await storage.writeTmdbKey('fake-tmdb-key-123');
+    expect(await storage.readTmdbKey(), 'fake-tmdb-key-123');
+
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in prefs.getKeys()) {
+      expect('${prefs.get(k)}'.contains('fake-tmdb-key-123'), isFalse);
+    }
+
+    // Kaynak listesini kaydetmek anahtari silmez.
+    await storage.saveSources([_legacy]);
+    await storage.saveSources([]);
+    expect(await storage.readTmdbKey(), 'fake-tmdb-key-123');
+
+    await storage.deleteTmdbKey();
+    expect(await storage.readTmdbKey(), isNull);
+  });
 }

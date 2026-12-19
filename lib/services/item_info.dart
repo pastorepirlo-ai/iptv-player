@@ -99,3 +99,20 @@ String? ratingText(String? raw) {
   if (v == null || v <= 0) return null;
   return v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 }
+
+/// [primary]'deki bilgiler korunur; eksik alanlar [fallback]'ten doldurulur.
+ItemInfo? mergeInfo(ItemInfo? primary, ItemInfo? fallback) {
+  if (primary == null) return fallback;
+  if (fallback == null) return primary;
+  return ItemInfo(
+    plot: primary.plot ?? fallback.plot,
+    genre: primary.genre ?? fallback.genre,
+    cast: primary.cast ?? fallback.cast,
+    director: primary.director ?? fallback.director,
+    year: primary.year ?? fallback.year,
+    rating: ratingText(primary.rating) != null ? primary.rating : fallback.rating,
+    duration: primary.duration ?? fallback.duration,
+    country: primary.country ?? fallback.country,
+    poster: primary.poster ?? fallback.poster,
+  );
+}

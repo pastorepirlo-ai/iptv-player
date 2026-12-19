@@ -8,6 +8,12 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.2.4', '2026-12-20', [
+    'Yarım bırakılmış film ya da bölüm açılırken "Devam et / Baştan başla" sorulur.',
+    'TMDb desteği: sağlayıcı konu bilgisi vermezse film ve dizinin konusu, türü, oyuncuları '
+        'TMDb\'den alınır. Anahtarı Ayarlar → Genel bölümünden girersin; şifreli depoda saklanır. '
+        'TMDb\'ye yalnızca film/dizi adı ve yıl gönderilir. Ad tam eşleşmezse bilgi gösterilmez.',
+  ]),
   ChangelogEntry('0.2.3', '2026-12-20', [
     'Film ve dizilerde konu, tür, oyuncular, yönetmen, yıl ve puan gösterilir '
         '(sağlayıcı bilgi veriyorsa). Dizi bölümlerinin kendi özeti de görünür.',

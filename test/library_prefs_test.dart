@@ -191,4 +191,14 @@ void main() {
       expect(formatRemaining(const Duration(seconds: -5)), '0 dk');
     });
   });
+
+  group('formatClock', () {
+    test('saat varsa h:mm:ss, yoksa mm:ss', () {
+      expect(formatClock(const Duration(seconds: 3907)), '1:05:07');
+      expect(formatClock(const Duration(seconds: 307)), '05:07');
+      expect(formatClock(Duration.zero), '00:00');
+      expect(formatClock(const Duration(seconds: -4)), '00:00');
+      expect(formatClock(const Duration(hours: 10, minutes: 1, seconds: 1)), '10:01:01');
+    });
+  });
 }

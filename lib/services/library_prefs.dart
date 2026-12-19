@@ -146,3 +146,12 @@ String formatRemaining(Duration d) {
   if (d.inSeconds <= 0) return '0 dk';
   return '${(d.inSeconds / 60).ceil()} dk';
 }
+
+/// Kaldigi yeri gostermek icin "1:05:07" ya da "05:07".
+String formatClock(Duration d) {
+  final s = d.inSeconds < 0 ? 0 : d.inSeconds;
+  final h = s ~/ 3600;
+  final m = ((s % 3600) ~/ 60).toString().padLeft(2, '0');
+  final sec = (s % 60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:$m:$sec' : '$m:$sec';
+}

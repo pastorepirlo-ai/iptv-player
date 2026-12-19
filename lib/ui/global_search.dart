@@ -10,12 +10,15 @@ import 'open_item.dart';
 void showGlobalSearch(BuildContext context) {
   showDialog<void>(
     context: context,
-    builder: (_) => const _GlobalSearchDialog(),
+    builder: (_) => _GlobalSearchDialog(parent: context),
   );
 }
 
 class _GlobalSearchDialog extends StatefulWidget {
-  const _GlobalSearchDialog();
+  const _GlobalSearchDialog({required this.parent});
+
+  /// Pencere kapaninca da gecerli kalan ust sayfanin baglami.
+  final BuildContext parent;
 
   @override
   State<_GlobalSearchDialog> createState() => _GlobalSearchDialogState();
@@ -99,7 +102,7 @@ class _GlobalSearchDialogState extends State<_GlobalSearchDialog> {
                           ),
                           onTap: () {
                             Navigator.of(context).pop();
-                            openItem(context, c);
+                            openItem(widget.parent, c);
                           },
                         );
                       },

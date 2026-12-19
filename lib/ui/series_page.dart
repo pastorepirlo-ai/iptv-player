@@ -5,6 +5,7 @@ import '../models.dart';
 import '../services/item_info.dart';
 import '../state/app_state.dart';
 import 'item_details.dart';
+import 'resume_dialog.dart';
 import 'watch_page.dart';
 
 /// Bir dizinin sezon ve bolum listesi. Bolume dokununca oynatilir.
@@ -146,8 +147,15 @@ class _SeriesPageState extends State<SeriesPage> {
                           const Icon(Icons.play_arrow),
                         ],
                       ),
-                      onTap: () {
-                        context.read<AppState>().playEpisodes(series, list, i);
+                      onTap: () async {
+                        final app = context.read<AppState>();
+                        final go = await askResume(
+                          context,
+                          key: e.url,
+                          name: '${series.name} · ${e.title}',
+                        );
+                        if (go == null || !context.mounted) return;
+                        app.playEpisodes(series, list, i, resume: go);
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) =>

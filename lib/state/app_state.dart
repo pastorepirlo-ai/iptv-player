@@ -20,6 +20,7 @@ import '../services/m3u_parser.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
 import '../services/storage.dart';
+import '../services/tmdb.dart';
 import '../services/update_install.dart';
 import '../version.dart';
 import '../services/xtream_api.dart';
@@ -146,6 +147,7 @@ class AppState extends ChangeNotifier {
     settings = AppSettings.parse(_storage.settingsJson);
     section = settings.startSection;
     sources = await _storage.loadSources();
+    _tmdbKey = await _storage.readTmdbKey();
     await _checkUpdateResult();
     volume = _storage.volume;
     await player.setVolume(volume);
@@ -321,6 +323,7 @@ class AppState extends ChangeNotifier {
       active = s;
       current = null;
       _infoFutures.clear();
+      _seriesTmdb.clear();
       epg = {};
       error = null;
       _loadLibrary();
@@ -478,6 +481,7 @@ class AppState extends ChangeNotifier {
     current = null;
     _queue = [];
     _infoFutures.clear();
+    _seriesTmdb.clear();
     error = null;
     section = settings.startSection;
     country = kAll;
@@ -899,27 +903,86 @@ class AppState extends ChangeNotifier {
     final id = series.seriesId;
     final api = _api();
     if (api == null || id == null) return const SeriesData([], null);
-    return api.seriesData(id);
+    final data = await api.seriesData(id);
+    if ((data.info?.plot ?? series.plot) != null) return data;
+    final extra = await _seriesTmdb.putIfAbsent(
+      series.key,
+      () => _tmdbLookup(series.name, data.info?.year ?? series.year, tv: true),
+    );
+    return SeriesData(data.episodes, mergeInfo(data.info, extra));
   }
 
   final Map<String, Future<ItemInfo?>> _infoFutures = {};
+  final Map<String, Future<ItemInfo?>> _seriesTmdb = {};
+
+  /// TMDb anahtari (yalnizca bellekte; kalici kopya guvenli depoda).
+  String? _tmdbKey;
+
+  bool get tmdbEnabled => _tmdbKey != null;
+
+  /// Anahtari dogrulayip kaydeder. Basarili olursa null, olmazsa hata metni.
+  /// [key] bos ise kayitli anahtar silinir.
+  Future<String?> setTmdbKey(String? key) async {
+    final k = (key ?? '').trim();
+    try {
+      if (k.isEmpty) {
+        await _storage.deleteTmdbKey();
+        _tmdbKey = null;
+      } else {
+        await TmdbClient(k).check();
+        await _storage.writeTmdbKey(k);
+        _tmdbKey = k;
+      }
+    } on TmdbException catch (e) {
+      return e.message;
+    } on SecretStoreException catch (e) {
+      return e.message;
+    }
+    _infoFutures.clear();
+    _seriesTmdb.clear();
+    notifyListeners();
+    return null;
+  }
+
+  /// Saglayici konu vermediyse TMDb'den alir; hata olursa null.
+  Future<ItemInfo?> _tmdbLookup(String name, String? year, {required bool tv}) async {
+    final k = _tmdbKey;
+    if (k == null) return null;
+    try {
+      final c = TmdbClient(k);
+      return tv ? await c.tv(name, yearHint: year) : await c.movie(name, yearHint: year);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Filmin konusu, turu ve oyunculari (yalnizca Xtream). Sonuc oturum
   /// boyunca onbellekte tutulur; alinamazsa null.
-  Future<ItemInfo?> movieInfo(Channel c) => _infoFutures.putIfAbsent(c.key, () async {
-        final api = _api();
-        final id = vodIdOf(c.url);
-        if (api == null || id == null) return null;
-        try {
-          return await api.vodInfo(id);
-        } catch (_) {
-          return null;
-        }
-      });
+  Future<ItemInfo?> movieInfo(Channel c) =>
+      _infoFutures.putIfAbsent(c.key, () => _loadMovieInfo(c));
+
+  Future<ItemInfo?> _loadMovieInfo(Channel c) async {
+    ItemInfo? own;
+    final api = _api();
+    final id = vodIdOf(c.url);
+    if (api != null && id != null) {
+      try {
+        own = await api.vodInfo(id);
+      } catch (_) {}
+    }
+    if ((own?.plot ?? c.plot) != null) return own;
+    final extra = await _tmdbLookup(c.name, own?.year ?? c.year, tv: false);
+    return mergeInfo(own, extra);
+  }
 
   String _two(int n) => n.toString().padLeft(2, '0');
 
-  Future<void> playEpisodes(Channel series, List<Episode> eps, int index) async {
+  Future<void> playEpisodes(
+    Channel series,
+    List<Episode> eps,
+    int index, {
+    bool resume = true,
+  }) async {
     _queue = [
       for (final e in eps)
         Channel(
@@ -932,7 +995,7 @@ class AppState extends ChangeNotifier {
           plot: e.plot,
         ),
     ];
-    await play(_queue[index]);
+    await play(_queue[index], resume: resume);
   }
 
   // ------------------------------------------- Kaldigi yer, gizleme, siralama
@@ -971,6 +1034,13 @@ class AppState extends ChangeNotifier {
       .where((c) => c.type == section);
 
   int get continueCount => continueItems.length;
+
+  /// Bu film/bolumde kayitli "kaldigi yer"; devam edilecek bir sey yoksa null.
+  Duration? savedPosition(String key) {
+    final e = _progress[key];
+    if (e == null || !worthTracking(e.posMs, e.durMs)) return null;
+    return Duration(milliseconds: e.posMs);
+  }
 
   /// Film/bolumun izlenme orani (0..1); kayit yoksa null.
   double? progressOf(Channel c) {
@@ -1064,7 +1134,8 @@ class AppState extends ChangeNotifier {
 
   // ----------------------------------------------------------------- Oynatma
 
-  Future<void> play(Channel c, {bool alt = false}) async {
+  /// [resume] false ise kayitli "kaldigi yer" silinir ve bastan baslanir.
+  Future<void> play(Channel c, {bool alt = false, bool resume = true}) async {
     // Onceki film/bolumun kaldigi yeri, yeni yayina gecmeden once kaydet.
     if (current?.key != c.key) _flushProgress();
     current = c;
@@ -1082,6 +1153,11 @@ class AppState extends ChangeNotifier {
       _tracksChosen = false;
       await player.setAudioTrack(AudioTrack.auto());
       await player.setSubtitleTrack(SubtitleTrack.auto());
+    }
+    if (!resume && !alt && _progress.containsKey(c.key)) {
+      _progress = Map.of(_progress)..remove(c.key);
+      final id = active?.id;
+      if (id != null) unawaited(_storage.saveProgress(id, _progress.values));
     }
     final start = c.type == ContentType.live ? null : resumeStart(_progress[c.key]);
     await player.open(Media(url, httpHeaders: headers, start: start));
