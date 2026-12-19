@@ -25,6 +25,29 @@ jobs:
       - name: Android platform dosyalarini uret
         run: flutter create --platforms=android --org com.kisisel --project-name iptv_player .
 
+      # Kalici imza: anahtar yalnizca GitHub Secrets'tan okunur, omborda yok.
+      # ANDROID_KEYSTORE_BASE64 tanimli degilse eskisi gibi gecici anahtar.
+      - name: Kalici imza anahtarini hazirla
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 tanimli degil: gecici (debug) anahtar kullanilacak"
+            exit 0
+          fi
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/iptv-release.p12"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/iptv-release.p12" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=iptv" >> "$GITHUB_ENV"
+
+      - name: Anahtar sifresini dogrula
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" \
+            | grep -E 'Alias name|SHA256:'
+
       - name: Manifesti duzelt
         run: python3 tool/patch_android.py
 
@@ -40,7 +63,19 @@ jobs:
         continue-on-error: true
 
       - name: APK derle
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: flutter build apk --release --split-per-abi --no-shrink
+
+      - name: Imza parmak izi
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then echo "apksigner topilmadi, tekshiruv o'tkazib yuborildi"; exit 0; fi
+          for f in build/app/outputs/flutter-apk/app-*-release.apk; do
+            echo "$f"
+            "$APKSIGNER" verify --print-certs "$f" | grep -E 'certificate SHA-256'
+          done
 
       - uses: actions/upload-artifact@v4
         with:
