@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/live_cats.dart';
 import '../state/app_state.dart';
 import 'common.dart';
 
@@ -58,7 +59,7 @@ class _ReorderSheet extends StatelessWidget {
                     ),
                     title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
-                      c.group,
+                      groupLabel(c),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

@@ -17,6 +17,7 @@ import '../services/diagnostics.dart';
 import '../services/epg_service.dart';
 import '../services/item_info.dart';
 import '../services/library_prefs.dart';
+import '../services/live_cats.dart';
 import '../services/m3u_parser.dart';
 import '../services/play_options.dart';
 import '../services/secret_store.dart';
@@ -31,6 +32,10 @@ const String kAll = '__all__';
 const String kFav = '__fav__';
 const String kRecent = '__recent__';
 const String kContinue = '__continue__';
+
+/// Canli TV'de saglayicinin kendi kategorisi secili (kategori anahtari
+/// [AppState.category]'de tutulur).
+const String kCats = '__cats__';
 
 /// Kategori satiri. [count] null ise henuz yuklenmedigi icin bilinmiyor.
 class CountEntry {
@@ -82,6 +87,9 @@ class AppState extends ChangeNotifier {
   String query = '';
   SortMode sort = SortMode.server;
   List<CountryNode> tree = [];
+
+  /// Canli TV'nin kategori listesi: saglayici sirasi ve tam adlariyla.
+  List<LiveCat> liveCats = [];
   List<Channel> visible = [];
   int sectionCount = 0;
 
@@ -741,19 +749,30 @@ class AppState extends ChangeNotifier {
       hiddenCats.isNotEmpty &&
       hiddenCats.contains(hiddenCategoryKey(t, country, group));
 
-  bool _isHidden(Channel c) => _isHiddenCat(c.type, c.country, c.group);
+  bool _isHidden(Channel c) =>
+      _isHiddenCat(c.type, c.country, c.group) ||
+      (c.type == ContentType.live &&
+          hiddenCats.isNotEmpty &&
+          hiddenCats.contains(hiddenCategoryKey(c.type, kCats, liveCatName(c))));
 
   void _applyFilter() {
     final inSection =
         channels.where((c) => c.type == section && !_isHidden(c)).toList();
     sectionCount = inSection.length;
     tree = _buildTree(inSection);
+    liveCats = section == ContentType.live ? buildLiveCats(inSection) : <LiveCat>[];
 
     if (country != kAll &&
         country != kFav &&
         country != kRecent &&
         country != kContinue &&
+        country != kCats &&
         !tree.any((n) => n.name == country)) {
+      country = kAll;
+      category = kAll;
+    }
+    // Secili saglayici kategorisi artik yoksa (gizlendi, liste degisti) "tumu".
+    if (country == kCats && !liveCats.any((e) => e.key == category)) {
       country = kAll;
       category = kAll;
     }
@@ -765,7 +784,8 @@ class AppState extends ChangeNotifier {
     if (country != kFav &&
         country != kAll &&
         country != kRecent &&
-        country != kContinue) {
+        country != kContinue &&
+        country != kCats) {
       final node = tree.firstWhere((n) => n.name == country);
       if (category != kAll && !node.cats.any((e) => e.name == category)) {
         category = kAll;
@@ -779,6 +799,8 @@ class AppState extends ChangeNotifier {
       it = recents.where((c) => c.type == section);
     } else if (country == kContinue) {
       it = continueItems;
+    } else if (country == kCats) {
+      it = inSection.where((c) => liveCatKey(c) == category);
     } else {
       it = inSection;
       if (country != kAll) it = it.where((c) => c.country == country);
@@ -917,6 +939,12 @@ class AppState extends ChangeNotifier {
     if (country == kRecent) return 'Son izlenen $what';
     if (country == kContinue) return 'Devam eden $what';
     if (country == kAll) return 'Tüm $what';
+    if (country == kCats) {
+      for (final e in liveCats) {
+        if (e.key == category) return e.name;
+      }
+      return 'Tüm $what';
+    }
     if (category == kAll) return country;
     return '$country · $category';
   }
@@ -1252,6 +1280,15 @@ class AppState extends ChangeNotifier {
     return _saveHidden();
   }
 
+  /// Canli TV'de saglayici kategorisini [name] adiyla gizler.
+  Future<void> hideLiveCategory(String name) {
+    hiddenCats = {
+      ...hiddenCats,
+      hiddenCategoryKey(ContentType.live, kCats, name),
+    };
+    return _saveHidden();
+  }
+
   Future<void> unhideCategory(String key) {
     hiddenCats = {...hiddenCats}..remove(key);
     return _saveHidden();
@@ -1563,8 +1600,7 @@ class AppState extends ChangeNotifier {
       list = channels
           .where((c) =>
               c.type == ContentType.live &&
-              c.country == cur.country &&
-              c.group == cur.group)
+              liveCatKey(c) == liveCatKey(cur))
           .toList();
     }
     if (list.isEmpty) return;

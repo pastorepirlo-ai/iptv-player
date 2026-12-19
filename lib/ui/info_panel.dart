@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/live_cats.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
 import 'common.dart';
@@ -72,7 +73,7 @@ class _LiveInfoPanelState extends State<LiveInfoPanel> {
                         fontSize: 17, fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    '${ch.country} · ${ch.group}',
+                    placeLabel(ch),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white54),

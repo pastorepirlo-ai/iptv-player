@@ -716,7 +716,7 @@ class _HiddenCategories extends StatelessWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(
-              '${h.country} · ${h.group}',
+              h.country == kCats ? h.group : '${h.country} · ${h.group}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/live_cats.dart';
 import '../state/app_state.dart';
 import 'common.dart';
 
@@ -61,7 +62,7 @@ class LiveList extends StatelessWidget {
           ),
           title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
-            now?.title ?? c.group,
+            now?.title ?? groupLabel(c),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

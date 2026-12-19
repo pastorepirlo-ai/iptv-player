@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/live_cats.dart';
 import '../state/app_state.dart';
 import 'common.dart';
 import 'open_item.dart';
@@ -96,7 +97,7 @@ class _GlobalSearchDialogState extends State<_GlobalSearchDialog> {
                           title: Text(c.name,
                               maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(
-                            '${_kind(c.type)} · ${c.country} · ${c.group}',
+                            '${_kind(c.type)} · ${placeLabel(c)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../models.dart';
 import 'country.dart';
 import 'item_info.dart';
+import 'live_cats.dart';
 import 'xtream_account.dart';
 
 dynamic _decodeJson(Uint8List bytes) =>
@@ -125,13 +126,21 @@ class XtreamApi {
     final data = await _get('get_live_streams');
     if (data is! List) throw Exception('Kanal listesi alınamadı');
 
+    // Saglayicinin kategori sirasi (get_live_categories sirasi) korunur.
+    final order = <String, int>{};
+    for (final id in cats.keys) {
+      order[id] = order.length;
+    }
+
     final out = <Channel>[];
     for (final s in data) {
       if (s is! Map) continue;
       final id = s['stream_id']?.toString();
       if (id == null || id.isEmpty) continue;
       final name = (s['name'] ?? '').toString().trim();
-      final tag = geo.classify(cats[s['category_id']?.toString()] ?? '', name);
+      final catId = s['category_id']?.toString();
+      final rawCat = (cats[catId] ?? '').trim();
+      final tag = geo.classify(rawCat, name);
       out.add(Channel(
         name: name.isEmpty ? 'Kanal $id' : name,
         url: '$server/live/$_u/$_p/$id.ts',
@@ -141,6 +150,9 @@ class XtreamApi {
         type: ContentType.live,
         logo: _clean(s['stream_icon']),
         tvgId: _clean(s['epg_channel_id']),
+        catId: catId,
+        catName: rawCat.isEmpty ? kLiveOtherCat : rawCat,
+        catOrder: rawCat.isEmpty ? cats.length : order[catId] ?? cats.length,
       ));
     }
     return out;

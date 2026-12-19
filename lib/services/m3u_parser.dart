@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models.dart';
 import 'country.dart';
+import 'live_cats.dart';
 
 class M3uResult {
   const M3uResult(this.channels, this.epgUrl);
@@ -80,6 +81,8 @@ M3uResult parseM3u(String text) {
   final geo = GeoClassifier();
   final channels = <Channel>[];
   final shows = <String, _Show>{};
+  // Canli kategoriler ilk goruldukleri sirayla numaralanir.
+  final liveOrder = <String, int>{};
   String? epgUrl;
 
   Map<String, String>? attrs;
@@ -165,6 +168,12 @@ M3uResult parseM3u(String text) {
         tvgId: _blankToNull(a['tvg-id']),
         userAgent: userAgent,
         referrer: referrer,
+        catName: type == ContentType.live
+            ? (rawGroup.trim().isEmpty ? kLiveOtherCat : rawGroup.trim())
+            : null,
+        catOrder: type == ContentType.live
+            ? liveOrder.putIfAbsent(rawGroup.trim(), () => liveOrder.length)
+            : null,
       ));
     }
 

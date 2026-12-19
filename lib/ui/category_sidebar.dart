@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/live_cats.dart';
 import '../state/app_state.dart';
 import 'reorder_sheet.dart';
 
@@ -87,9 +88,167 @@ class _CategorySidebarState extends State<CategorySidebar> {
     if (ok == true) await app.hideCategories(country, groups);
   }
 
+  Widget _favoritesRow(BuildContext context, AppState app) =>
+    _row(
+      context: context,
+      icon: Icons.favorite_border,
+      label: 'Favoriler',
+      count: app.favoriteCount,
+      selected: app.country == kFav,
+      onTap: () => _pick(app, kFav),
+      trailingAction: app.favoriteCount < 2
+          ? null
+          : IconButton(
+              tooltip: 'Sırala',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              icon: const Icon(Icons.swap_vert),
+              onPressed: () => showFavoritesReorder(context),
+            ),
+    );
+
+  Widget _recentRow(BuildContext context, AppState app) =>
+    _row(
+      context: context,
+      icon: Icons.history,
+      label: 'Son izlenenler',
+      count: app.recentCount,
+      selected: app.country == kRecent,
+      onTap: () => _pick(app, kRecent),
+      trailingAction: app.recentCount == 0
+          ? null
+          : IconButton(
+              tooltip: 'Geçmişi temizle',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              icon: const Icon(Icons.delete_outline),
+              onPressed: app.clearRecents,
+            ),
+    );
+
+  Future<void> _confirmHideLive(
+    BuildContext context,
+    AppState app,
+    LiveCat cat,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gizlensin mi?'),
+        content: Text(
+          '${cat.name}\n\nBu kategori listelerde ve aramada görünmez. '
+          'Geri getirmek için: Ayarlar → Genel → Gizli kategoriler.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Gizle'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await app.hideLiveCategory(cat.name);
+  }
+
+  Widget _searchField() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+        child: TextField(
+          onChanged: (v) => setState(() => _q = v),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Kategori ara',
+            prefixIcon: const Icon(Icons.search, size: 20),
+            filled: true,
+            fillColor: const Color(0x14FFFFFF),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+      );
+
+  /// Canli TV: saglayicinin kategorileri, kendi sirasi ve tam adlariyla tek
+  /// duz liste (ulkeye gore yeniden gruplanmaz).
+  Widget _buildLive(BuildContext context, AppState app) {
+    final q = _q.trim().toLowerCase();
+    final cats = [
+      for (final e in app.liveCats)
+        if (q.isEmpty || e.name.toLowerCase().contains(q)) e,
+    ];
+    final fixed = <Widget>[
+      _favoritesRow(context, app),
+      _recentRow(context, app),
+      const Divider(height: 16),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 14, 4),
+        child: Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Kategoriler',
+                style: TextStyle(fontSize: 12, color: Colors.white54),
+              ),
+            ),
+            Text(
+              '${app.liveCats.length}',
+              style: const TextStyle(fontSize: 12, color: Colors.white54),
+            ),
+          ],
+        ),
+      ),
+      _row(
+        context: context,
+        icon: Icons.apps,
+        label: 'Tüm kanallar',
+        count: app.sectionCount,
+        selected: app.country == kAll,
+        onTap: () => _pick(app, kAll),
+      ),
+    ];
+    final empty = cats.isEmpty;
+    return Column(
+      children: [
+        _searchField(),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.only(bottom: 16),
+            itemCount: fixed.length + (empty ? 1 : cats.length),
+            itemBuilder: (context, i) {
+              if (i < fixed.length) return fixed[i];
+              if (empty) {
+                return Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    app.loading ? 'Yükleniyor…' : 'Kategori bulunamadı',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                );
+              }
+              final e = cats[i - fixed.length];
+              return _row(
+                context: context,
+                label: e.name,
+                count: e.count,
+                selected: app.country == kCats && app.category == e.key,
+                onTap: () => _pick(app, kCats, e.key),
+                onMenu: () => _confirmHideLive(context, app, e),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    if (app.section == ContentType.live) return _buildLive(context, app);
     final q = _q.trim().toLowerCase();
 
     final nodes = <Widget>[];
@@ -206,23 +365,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
                   selected: app.country == kAll,
                   onTap: () => _pick(app, kAll),
                 ),
-              _row(
-                context: context,
-                icon: Icons.favorite_border,
-                label: 'Favoriler',
-                count: app.favoriteCount,
-                selected: app.country == kFav,
-                onTap: () => _pick(app, kFav),
-                trailingAction: app.favoriteCount < 2
-                    ? null
-                    : IconButton(
-                        tooltip: 'Sırala',
-                        visualDensity: VisualDensity.compact,
-                        iconSize: 18,
-                        icon: const Icon(Icons.swap_vert),
-                        onPressed: () => showFavoritesReorder(context),
-                      ),
-              ),
+              _favoritesRow(context, app),
               if (app.section != ContentType.live)
                 _row(
                   context: context,
@@ -241,23 +384,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
                           onPressed: app.clearContinue,
                         ),
                 ),
-              _row(
-                context: context,
-                icon: Icons.history,
-                label: 'Son izlenenler',
-                count: app.recentCount,
-                selected: app.country == kRecent,
-                onTap: () => _pick(app, kRecent),
-                trailingAction: app.recentCount == 0
-                    ? null
-                    : IconButton(
-                        tooltip: 'Geçmişi temizle',
-                        visualDensity: VisualDensity.compact,
-                        iconSize: 18,
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: app.clearRecents,
-                      ),
-              ),
+              _recentRow(context, app),
               const Divider(height: 16),
               if (nodes.isEmpty)
                 Padding(

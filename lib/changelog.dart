@@ -8,6 +8,13 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.3', '2026-12-20', [
+    'Canlı TV kategorileri artık sağlayıcının kendi sırasıyla ve tam adlarıyla, tek düz liste olarak '
+        'görünür (örnek: "TR ⚡ Ulusal [ QHD ]"). Ülkeye göre yeniden gruplama kaldırıldı; '
+        'bilinmeyen önekli kategoriler artık "Diğer" altında karışmaz.',
+    'Listenin başında "Kategoriler" sayısı ve "Tüm kanallar" satırı var. Kategori adına uzun basarak (Windows\'ta sağ tıkla) gizleyebilirsin.',
+    'Film ve dizi kategorileri şimdilik eskisi gibi ülkeye göre gruplu.',
+  ]),
   ChangelogEntry('0.3.2', '2026-12-20', [
     'Film ya da diziye dokununca artık oynatma başlamaz: önce bilgi sayfası açılır '
         '(afiş, yıl, puan, konu, oyuncular).',

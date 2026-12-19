@@ -131,6 +131,9 @@ class Channel {
     this.plot,
     this.year,
     this.rating,
+    this.catId,
+    this.catName,
+    this.catOrder,
   });
 
   final String name;
@@ -150,6 +153,14 @@ class Channel {
   final String? plot;
   final String? year;
   final String? rating;
+
+  /// Canli kanalda saglayicinin kendi kategorisi: Xtream kategori numarasi,
+  /// kategorinin tam adi (ornek: "TR ⚡ Ulusal [ QHD ]") ve saglayici listesindeki
+  /// sirasi. M3U'da ad "group-title", sira ilk goruldugu siradir. Eski
+  /// onbellekte bulunmayabilir (null).
+  final String? catId;
+  final String? catName;
+  final int? catOrder;
 
   /// Favoriler icin kararli anahtar.
   String get key {
@@ -173,6 +184,9 @@ class Channel {
         'p': plot,
         'y': year,
         'rt': rating,
+        if (catId != null) 'ci': catId,
+        if (catName != null) 'cn': catName,
+        if (catOrder != null) 'co': catOrder,
         if (episodes != null) 'ep': episodes!.map((e) => e.toJson()).toList(),
       };
 
@@ -191,6 +205,9 @@ class Channel {
         plot: j['p'] as String?,
         year: j['y'] as String?,
         rating: j['rt'] as String?,
+        catId: j['ci'] as String?,
+        catName: j['cn'] as String?,
+        catOrder: (j['co'] as num?)?.toInt(),
         episodes: (j['ep'] as List?)
             ?.map((e) => Episode.fromJson(e as Map<String, dynamic>))
             .toList(),
