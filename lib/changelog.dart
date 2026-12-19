@@ -8,6 +8,13 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.2', '2026-12-20', [
+    'Film ya da diziye dokununca artık oynatma başlamaz: önce bilgi sayfası açılır '
+        '(afiş, yıl, puan, konu, oyuncular).',
+    'Filmde "Oynat" düğmesine basınca başlar; yarım kaldıysa "Devam et / Baştan başla" sorulur.',
+    'Dizide önce bilgi görünür, sonra sezon ve bölüm seçilir; bölüme dokunmak yalnızca seçer, '
+        'alttaki "Oynat" düğmesi başlatır.',
+  ]),
   ChangelogEntry('0.3.1', '2026-12-20', [
     'Canlı yayında donma için takılma koruması: görüntü 12 saniye (ayarlanabilir) ilerlemezse '
         'yayın kendiliğinden yeniden bağlanır. Duraklattığında karışmaz.',

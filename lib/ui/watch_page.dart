@@ -6,6 +6,19 @@ import '../services/item_info.dart';
 import '../state/app_state.dart';
 import 'item_details.dart';
 import 'player_view.dart';
+import 'resume_dialog.dart';
+
+/// Film ya da bolumu oynatir ve izleme sayfasini acar. Yarim birakilmissa once
+/// "devam et / bastan basla" sorar; vazgecilirse hicbir sey oynatilmaz.
+Future<void> startWatch(BuildContext context, Channel item) async {
+  final app = context.read<AppState>();
+  final go = await askResume(context, key: item.key, name: item.name);
+  if (go == null || !context.mounted) return;
+  app.play(item, resume: go);
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const WatchPage()),
+  );
+}
 
 /// Film ya da dizi bolumu izleme sayfasi.
 class WatchPage extends StatelessWidget {
