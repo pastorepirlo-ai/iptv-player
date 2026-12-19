@@ -48,6 +48,12 @@ class IptvApp extends StatelessWidget {
           seedColor: const Color(0xFF3D5AFE),
           brightness: Brightness.dark,
         ),
+        scaffoldBackgroundColor: const Color(0xFF0B1020),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF0B1020),
+          surfaceTintColor: Colors.transparent,
+        ),
+        dividerColor: const Color(0x1FFFFFFF),
       ),
       home: const HomeScreen(),
     );

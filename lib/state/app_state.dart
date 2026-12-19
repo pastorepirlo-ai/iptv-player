@@ -19,12 +19,26 @@ import '../services/xtream_api.dart';
 const String kAll = '__all__';
 const String kFav = '__fav__';
 
+/// Kategori satiri. [count] null ise henuz yuklenmedigi icin bilinmiyor.
 class CountEntry {
   const CountEntry(this.name, this.count);
 
   final String name;
-  final int count;
+  final int? count;
 }
+
+/// Kenar cubugundaki bir ulke ve altindaki kategoriler.
+class CountryNode {
+  const CountryNode(this.name, this.count, this.cats);
+
+  final String name;
+  final int? count;
+  final List<CountEntry> cats;
+}
+
+enum SortMode { server, name, rating, year }
+
+typedef LazyCats = Map<ContentType, List<LazyCat>>;
 
 class AppState extends ChangeNotifier {
   final Storage _storage = Storage();
@@ -39,17 +53,23 @@ class AppState extends ChangeNotifier {
   List<Channel> channels = [];
   Map<ContentType, int> _counts = {};
 
+  // Xtream'de film/dizi kategorileri ve hangilerinin yuklendigi.
+  LazyCats _lazyCats = {};
+  final Set<String> _loadedCats = {};
+  final Set<String> _loadingCats = {};
+  bool catLoading = false;
+
   // Gorunum: bolum (canli/film/dizi) -> ulke -> kategori -> arama
   ContentType section = ContentType.live;
   String country = kAll;
   String category = kAll;
   String query = '';
-  List<CountEntry> countryList = [];
-  List<CountEntry> categoryList = [];
+  SortMode sort = SortMode.server;
+  List<CountryNode> tree = [];
   List<Channel> visible = [];
   int sectionCount = 0;
 
-  Set<String> favorites = {};
+  Map<String, Channel> favorites = {};
 
   Channel? current;
   List<Channel> _queue = [];
@@ -71,10 +91,15 @@ class AppState extends ChangeNotifier {
   StreamSubscription<bool>? _doneSub;
   Timer? _tick;
 
+  /// Film ve diziler kategori kategori yuklenir (yalnizca Xtream).
+  bool get lazy => active?.type == SourceType.xtream;
+
+  /// Secili bolumde icerik kategori secilince mi geliyor?
+  bool get lazySection => lazy && section != ContentType.live;
+
   Future<void> init() async {
     await _storage.init();
     sources = _storage.loadSources();
-    favorites = _storage.loadFavorites();
     volume = _storage.volume;
     await player.setVolume(volume);
 
@@ -97,6 +122,7 @@ class AppState extends ChangeNotifier {
     final id = _storage.activeSourceId;
     active = sources.where((s) => s.id == id).firstOrNull ??
         (sources.isNotEmpty ? sources.first : null);
+    favorites = active == null ? {} : _storage.loadFavorites(active!.id);
     ready = true;
     notifyListeners();
 
@@ -107,7 +133,7 @@ class AppState extends ChangeNotifier {
 
   // ---------------------------------------------------------------- Kaynaklar
 
-  Future<M3uResult> _fetch(PlaylistSource s) async {
+  Future<(M3uResult, LazyCats)> _fetch(PlaylistSource s) async {
     switch (s.type) {
       case SourceType.m3uUrl:
         final res = await http
@@ -117,10 +143,11 @@ class AppState extends ChangeNotifier {
           throw Exception('Sunucu hata verdi (${res.statusCode})');
         }
         final text = utf8.decode(res.bodyBytes, allowMalformed: true);
-        return compute(parseM3u, text);
+        return (await compute(parseM3u, text), const <ContentType, List<LazyCat>>{});
       case SourceType.m3uFile:
         final bytes = await File(s.url).readAsBytes();
-        return compute(parseM3u, utf8.decode(bytes, allowMalformed: true));
+        final r = await compute(parseM3u, utf8.decode(bytes, allowMalformed: true));
+        return (r, const <ContentType, List<LazyCat>>{});
       case SourceType.xtream:
         final api = XtreamApi(
           server: s.url,
@@ -130,19 +157,46 @@ class AppState extends ChangeNotifier {
         await api.authenticate();
         final geo = GeoClassifier();
         final live = await api.liveChannels(geo);
-        // Film/dizi yoksa ya da hata verirse canli TV yine de acilsin.
-        final extra = await Future.wait<List<Channel>>([
-          api.movies(geo).catchError((Object _) => <Channel>[]),
-          api.seriesList(geo).catchError((Object _) => <Channel>[]),
-        ]);
-        return M3uResult([...live, ...extra[0], ...extra[1]], api.epgUrl);
+        // Film/dizi kategorileri hafif; icerikleri secilince yuklenir.
+        // Hata verirse canli TV yine de acilsin.
+        final movieCats = await api
+            .movieCategories(geo)
+            .catchError((Object _) => <LazyCat>[]);
+        final seriesCats = await api
+            .seriesCategories(geo)
+            .catchError((Object _) => <LazyCat>[]);
+        return (
+          M3uResult(live, api.epgUrl),
+          <ContentType, List<LazyCat>>{
+            ContentType.movie: movieCats,
+            ContentType.series: seriesCats,
+          },
+        );
     }
+  }
+
+  XtreamApi? _api() {
+    final s = active;
+    if (s == null || s.type != SourceType.xtream) return null;
+    return XtreamApi(
+      server: s.url,
+      username: s.username ?? '',
+      password: s.password ?? '',
+    );
   }
 
   String? _pickEpg(PlaylistSource s, M3uResult r) {
     final own = s.epgUrl?.trim();
     if (own != null && own.isNotEmpty) return own;
     return r.epgUrl;
+  }
+
+  void _applyFetched(PlaylistSource s, M3uResult r, LazyCats cats) {
+    _epgUrl = _pickEpg(s, r);
+    _lazyCats = cats;
+    _loadedCats.clear();
+    _loadingCats.clear();
+    _setChannels(r.channels);
   }
 
   Future<void> _openSource(PlaylistSource s, {bool useCache = false}) async {
@@ -164,12 +218,12 @@ class AppState extends ChangeNotifier {
     }
 
     try {
-      final r = await _fetch(s);
+      final (r, cats) = await _fetch(s);
       if (active?.id != s.id) return;
-      _epgUrl = _pickEpg(s, r);
-      _setChannels(r.channels);
+      _applyFetched(s, r, cats);
       await _storage.writeCache(s.id, r.channels, _epgUrl);
       _loadEpg();
+      unawaited(_ensureLoaded());
     } catch (e) {
       if (active?.id == s.id) {
         error = gotCache
@@ -189,8 +243,9 @@ class AppState extends ChangeNotifier {
       if (s.type == SourceType.m3uFile) {
         s = s.copyWith(url: await _storage.importFile(s.id, s.url));
       }
-      final r = await _fetch(s);
-      if (r.channels.isEmpty) return 'Listede içerik bulunamadı';
+      final (r, cats) = await _fetch(s);
+      final noCats = cats.values.every((l) => l.isEmpty);
+      if (r.channels.isEmpty && noCats) return 'Listede içerik bulunamadı';
 
       sources = [...sources, s];
       await _storage.saveSources(sources);
@@ -200,11 +255,16 @@ class AppState extends ChangeNotifier {
       current = null;
       epg = {};
       error = null;
-      _epgUrl = _pickEpg(s, r);
-      _setChannels(r.channels);
+      favorites = _storage.loadFavorites(s.id);
+      section = ContentType.live;
+      country = kAll;
+      category = kAll;
+      query = '';
+      _applyFetched(s, r, cats);
       await _storage.writeCache(s.id, r.channels, _epgUrl);
       notifyListeners();
       _loadEpg();
+      unawaited(_ensureLoaded());
       return null;
     } catch (e) {
       return _friendly(e);
@@ -241,33 +301,41 @@ class AppState extends ChangeNotifier {
     await player.stop();
     channels = [];
     _counts = {};
+    _lazyCats = {};
+    _loadedCats.clear();
+    _loadingCats.clear();
+    catLoading = false;
     visible = [];
-    countryList = [];
-    categoryList = [];
+    tree = [];
     sectionCount = 0;
     epg = {};
     current = null;
     _queue = [];
     error = null;
+    section = ContentType.live;
     country = kAll;
     category = kAll;
     query = '';
+    favorites = active == null ? {} : _storage.loadFavorites(active!.id);
     notifyListeners();
   }
 
   // ----------------------------------------------------------------- Kanallar
 
+  bool _hasContent(ContentType t) =>
+      (_counts[t] ?? 0) > 0 || (_lazyCats[t]?.isNotEmpty ?? false);
+
   void _setChannels(List<Channel> list) {
-    channels = list;
+    channels = List<Channel>.of(list);
     final counts = <ContentType, int>{};
-    for (final c in list) {
+    for (final c in channels) {
       counts[c.type] = (counts[c.type] ?? 0) + 1;
     }
     _counts = counts;
     // Secili bolum bossa (ornegin yalnizca film iceren liste) dolu olana gec.
-    if ((counts[section] ?? 0) == 0) {
+    if (!_hasContent(section)) {
       for (final t in ContentType.values) {
-        if ((counts[t] ?? 0) > 0) {
+        if (_hasContent(t)) {
           section = t;
           country = kAll;
           category = kAll;
@@ -287,32 +355,83 @@ class AppState extends ChangeNotifier {
     return a.toLowerCase().compareTo(b.toLowerCase());
   }
 
+  /// Kenar cubugu agaci: ulke -> kategori (+ sayilar).
+  List<CountryNode> _buildTree(List<Channel> inSection) {
+    final counts = <String, Map<String, int>>{};
+    for (final c in inSection) {
+      final m = counts.putIfAbsent(c.country, () => <String, int>{});
+      m[c.group] = (m[c.group] ?? 0) + 1;
+    }
+
+    if (!lazySection) {
+      final names = counts.keys.toList()..sort(_countryCompare);
+      return [
+        for (final n in names)
+          CountryNode(
+            n,
+            counts[n]!.values.fold<int>(0, (a, b) => a + b),
+            [for (final e in counts[n]!.entries) CountEntry(e.key, e.value)],
+          ),
+      ];
+    }
+
+    // Lazy: kategori listesi sunucudan, sayilar yalnizca yuklenenler icin.
+    final cats = _lazyCats[section] ?? const <LazyCat>[];
+    final groups = <String, Map<String, bool>>{}; // ulke -> grup -> yuklendi mi
+    for (final lc in cats) {
+      final m = groups.putIfAbsent(lc.country, () => <String, bool>{});
+      final done = _loadedCats.contains(lc.key);
+      m[lc.group] = (m[lc.group] ?? true) && done;
+    }
+    final names = groups.keys.toList()..sort(_countryCompare);
+    final out = <CountryNode>[];
+    for (final n in names) {
+      var total = 0;
+      var known = true;
+      final entries = <CountEntry>[];
+      for (final g in groups[n]!.entries) {
+        final int? cnt = g.value ? (counts[n]?[g.key] ?? 0) : null;
+        if (cnt == null) {
+          known = false;
+        } else {
+          total += cnt;
+        }
+        entries.add(CountEntry(g.key, cnt));
+      }
+      out.add(CountryNode(n, known ? total : null, entries));
+    }
+    return out;
+  }
+
   void _applyFilter() {
     final inSection = channels.where((c) => c.type == section).toList();
     sectionCount = inSection.length;
+    tree = _buildTree(inSection);
 
-    final cc = <String, int>{};
-    for (final c in inSection) {
-      cc[c.country] = (cc[c.country] ?? 0) + 1;
-    }
-    final names = cc.keys.toList()..sort(_countryCompare);
-    countryList = [for (final n in names) CountEntry(n, cc[n]!)];
-    if (country != kAll && country != kFav && !cc.containsKey(country)) {
+    if (country != kAll &&
+        country != kFav &&
+        !tree.any((n) => n.name == country)) {
       country = kAll;
+      category = kAll;
+    }
+    // Film/dizide "tumu" secilmez (yuz binlerce kayit); ilk kategoriyi ac.
+    if (lazySection && country == kAll && tree.isNotEmpty) {
+      country = tree.first.name;
+      category = tree.first.cats.isEmpty ? kAll : tree.first.cats.first.name;
+    }
+    if (country != kFav && country != kAll) {
+      final node = tree.firstWhere((n) => n.name == country);
+      if (category != kAll && !node.cats.any((e) => e.name == category)) {
+        category = kAll;
+      }
     }
 
-    Iterable<Channel> it = inSection;
+    Iterable<Channel> it;
     if (country == kFav) {
-      it = it.where((c) => favorites.contains(c.key));
-      categoryList = [];
+      it = favorites.values.where((c) => c.type == section);
     } else {
+      it = inSection;
       if (country != kAll) it = it.where((c) => c.country == country);
-      final gc = <String, int>{};
-      for (final c in it) {
-        gc[c.group] = (gc[c.group] ?? 0) + 1;
-      }
-      categoryList = [for (final e in gc.entries) CountEntry(e.key, e.value)];
-      if (category != kAll && !gc.containsKey(category)) category = kAll;
       if (category != kAll) it = it.where((c) => c.group == category);
     }
 
@@ -320,30 +439,98 @@ class AppState extends ChangeNotifier {
     if (q.isNotEmpty) {
       it = it.where((c) => c.name.toLowerCase().contains(q));
     }
-    visible = it.toList();
+    final list = it.toList();
+    if (section != ContentType.live) _sortList(list);
+    visible = list;
+  }
+
+  double _num(String? s) => double.tryParse((s ?? '').trim()) ?? 0;
+
+  void _sortList(List<Channel> list) {
+    switch (sort) {
+      case SortMode.server:
+        break;
+      case SortMode.name:
+        list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case SortMode.rating:
+        list.sort((a, b) => _num(b.rating).compareTo(_num(a.rating)));
+      case SortMode.year:
+        list.sort((a, b) => _num(b.year).compareTo(_num(a.year)));
+    }
+  }
+
+  /// Film/dizi kategorisi secilince icerigini sunucudan alir.
+  Future<void> _ensureLoaded() async {
+    if (!lazySection || country == kFav || country == kAll) return;
+    final type = section;
+    final targets = (_lazyCats[type] ?? const <LazyCat>[])
+        .where((c) =>
+            c.country == country && (category == kAll || c.group == category))
+        .where((c) =>
+            !_loadedCats.contains(c.key) && !_loadingCats.contains(c.key))
+        .toList();
+    if (targets.isEmpty) return;
+
+    final api = _api();
+    final sid = active?.id;
+    if (api == null) return;
+    for (final c in targets) {
+      _loadingCats.add(c.key);
+    }
+    catLoading = true;
+    notifyListeners();
+
+    Future<void> one(LazyCat c) async {
+      try {
+        final items = type == ContentType.movie
+            ? await api.moviesIn(c)
+            : await api.seriesIn(c);
+        if (active?.id != sid) return;
+        channels.addAll(items);
+        _loadedCats.add(c.key);
+      } catch (e) {
+        if (active?.id == sid) error = 'Kategori yüklenemedi: ${_friendly(e)}';
+      } finally {
+        _loadingCats.remove(c.key);
+        if (active?.id == sid) {
+          catLoading = _loadingCats.isNotEmpty;
+          _applyFilter();
+          notifyListeners();
+        }
+      }
+    }
+
+    // Ayni anda en fazla 3 istek.
+    for (var i = 0; i < targets.length; i += 3) {
+      if (active?.id != sid) return;
+      await Future.wait([for (final c in targets.skip(i).take(3)) one(c)]);
+    }
   }
 
   void setSection(ContentType t) {
     if (section == t) return;
+    if (current != null) stopPlayback();
     section = t;
     country = kAll;
     category = kAll;
+    error = null;
     _applyFilter();
     notifyListeners();
+    unawaited(_ensureLoaded());
   }
 
-  void setCountry(String c) {
+  /// Ulke ve kategoriyi birlikte secer.
+  void select(String c, [String cat = kAll]) {
     country = c;
-    category = kAll;
+    category = cat;
     _applyFilter();
     notifyListeners();
+    unawaited(_ensureLoaded());
   }
 
-  void setCategory(String c) {
-    category = c;
-    _applyFilter();
-    notifyListeners();
-  }
+  void setCountry(String c) => select(c);
+
+  void setCategory(String c) => select(country, c);
 
   void setQuery(String q) {
     query = q;
@@ -351,9 +538,36 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearError() {
+    error = null;
+    notifyListeners();
+  }
+
+  void setSort(SortMode m) {
+    sort = m;
+    _applyFilter();
+    notifyListeners();
+  }
+
+  /// Ust cubuktaki "Tum filmler", "Turkiye - Netflix" gibi baslik.
+  String get headline {
+    final what = switch (section) {
+      ContentType.live => 'kanallar',
+      ContentType.movie => 'filmler',
+      ContentType.series => 'diziler',
+    };
+    if (country == kFav) return 'Favori $what';
+    if (country == kAll) return 'Tüm $what';
+    if (category == kAll) return country;
+    return '$country · $category';
+  }
+
   String get emptyMessage {
     if (country == kFav) return 'Henüz favori yok';
-    if (sectionCount == 0) {
+    if (lazySection && query.trim().isEmpty && !catLoading) {
+      return 'Bu kategoride içerik yok';
+    }
+    if (sectionCount == 0 && !lazySection) {
       switch (section) {
         case ContentType.live:
           return 'Bu kaynakta canlı kanal yok';
@@ -366,17 +580,17 @@ class AppState extends ChangeNotifier {
     return 'Sonuç bulunamadı';
   }
 
-  bool isFavorite(Channel c) => favorites.contains(c.key);
+  bool isFavorite(Channel c) => favorites.containsKey(c.key);
 
-  int get favoriteCount => channels
-      .where((c) => c.type == section && favorites.contains(c.key))
-      .length;
+  int get favoriteCount =>
+      favorites.values.where((c) => c.type == section).length;
 
   Future<void> toggleFavorite(Channel c) async {
-    if (!favorites.remove(c.key)) favorites.add(c.key);
+    if (favorites.remove(c.key) == null) favorites[c.key] = c;
     _applyFilter();
     notifyListeners();
-    await _storage.saveFavorites(favorites);
+    final id = active?.id;
+    if (id != null) await _storage.saveFavorites(id, favorites.values);
   }
 
   // ---------------------------------------------------------------------- EPG
@@ -421,6 +635,14 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// Simdiki ve sonraki programlar (bilgi paneli icin).
+  List<Programme> scheduleOf(Channel c) {
+    final list = _programmes(c);
+    if (list == null) return const [];
+    final now = DateTime.now().toUtc();
+    return list.where((p) => p.stop.isAfter(now)).take(14).toList();
+  }
+
   Programme? nextOf(Channel c) {
     final list = _programmes(c);
     if (list == null) return null;
@@ -437,14 +659,9 @@ class AppState extends ChangeNotifier {
   Future<List<Episode>> loadEpisodes(Channel series) async {
     final local = series.episodes;
     if (local != null) return local;
-    final s = active;
     final id = series.seriesId;
-    if (s == null || s.type != SourceType.xtream || id == null) return [];
-    final api = XtreamApi(
-      server: s.url,
-      username: s.username ?? '',
-      password: s.password ?? '',
-    );
+    final api = _api();
+    if (api == null || id == null) return [];
     return api.seriesEpisodes(id);
   }
 
@@ -525,6 +742,14 @@ class AppState extends ChangeNotifier {
     final i = list.indexWhere((c) => c.url == cur.url);
     final n = i < 0 ? 0 : (i + delta) % list.length;
     play(list[n]);
+  }
+
+  /// Oynatmayi durdurur (film/dizi sayfasindan cikinca).
+  Future<void> stopPlayback() async {
+    current = null;
+    playerError = null;
+    notifyListeners();
+    await player.stop();
   }
 
   Future<void> seekBy(Duration d) async {

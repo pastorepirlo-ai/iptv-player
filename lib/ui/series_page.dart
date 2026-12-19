@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../state/app_state.dart';
+import 'watch_page.dart';
 
 /// Bir dizinin sezon ve bolum listesi. Bolume dokununca oynatilir.
 class SeriesPage extends StatefulWidget {
@@ -28,7 +29,21 @@ class _SeriesPageState extends State<SeriesPage> {
   Widget build(BuildContext context) {
     final series = widget.series;
     return Scaffold(
-      appBar: AppBar(title: Text(series.name)),
+      appBar: AppBar(
+        title: Text(series.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          Consumer<AppState>(
+            builder: (context, app, _) => IconButton(
+              tooltip: 'Favori',
+              icon: Icon(
+                app.isFavorite(series) ? Icons.favorite : Icons.favorite_border,
+                color: app.isFavorite(series) ? Colors.redAccent : null,
+              ),
+              onPressed: () => app.toggleFavorite(series),
+            ),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Episode>>(
         future: _future,
         builder: (context, snap) {
@@ -97,7 +112,11 @@ class _SeriesPageState extends State<SeriesPage> {
                       trailing: const Icon(Icons.play_arrow),
                       onTap: () {
                         context.read<AppState>().playEpisodes(series, list, i);
-                        Navigator.of(context).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WatchPage(series: series),
+                          ),
+                        );
                       },
                     );
                   },

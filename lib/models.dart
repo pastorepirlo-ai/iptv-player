@@ -6,6 +6,23 @@ enum SourceType { m3uUrl, m3uFile, xtream }
 
 enum ContentType { live, movie, series }
 
+/// Xtream'de film/dizi kategorisi. Icerigi kategori secilince yuklenir.
+class LazyCat {
+  const LazyCat({
+    required this.id,
+    required this.type,
+    required this.country,
+    required this.group,
+  });
+
+  final String id;
+  final ContentType type;
+  final String country;
+  final String group;
+
+  String get key => '${type.name}:$id';
+}
+
 class PlaylistSource {
   const PlaylistSource({
     required this.id,

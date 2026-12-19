@@ -51,10 +51,24 @@ class Storage {
   Future<void> saveSources(List<PlaylistSource> sources) =>
       _p.setString('sources', jsonEncode(sources.map((e) => e.toJson()).toList()));
 
-  Set<String> loadFavorites() => (_p.getStringList('favorites') ?? []).toSet();
+  /// Favoriler kaynak basina, icerigin kendisiyle saklanir (film/dizi
+  /// listeleri tamamen yuklenmedigi icin yalnizca anahtar yetmez).
+  Map<String, Channel> loadFavorites(String sourceId) {
+    final out = <String, Channel>{};
+    for (final raw in _p.getStringList('fav_$sourceId') ?? const <String>[]) {
+      try {
+        final c = Channel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        out[c.key] = c;
+      } catch (_) {}
+    }
+    return out;
+  }
 
-  Future<void> saveFavorites(Set<String> f) =>
-      _p.setStringList('favorites', f.toList());
+  Future<void> saveFavorites(String sourceId, Iterable<Channel> items) =>
+      _p.setStringList(
+        'fav_$sourceId',
+        [for (final c in items) jsonEncode(c.toJson())],
+      );
 
   String? get activeSourceId => _p.getString('activeSource');
 
@@ -110,6 +124,7 @@ class Storage {
     try {
       final f = await _cacheFile(id);
       if (await f.exists()) await f.delete();
+      await _p.remove('fav_$id');
       final dir = await _dir();
       final m3u = File('${dir.path}${Platform.pathSeparator}m3u_$id.m3u');
       if (await m3u.exists()) await m3u.delete();

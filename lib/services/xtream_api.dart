@@ -137,9 +137,39 @@ class XtreamApi {
     return out;
   }
 
-  Future<List<Channel>> movies(GeoClassifier geo) async {
-    final cats = await _categories('get_vod_categories');
-    final data = await _get('get_vod_streams');
+  Future<List<LazyCat>> _lazyCats(
+    String action,
+    ContentType type,
+    GeoClassifier geo,
+  ) async {
+    final data = await _get(action);
+    final out = <LazyCat>[];
+    if (data is List) {
+      for (final c in data) {
+        if (c is! Map) continue;
+        final id = c['category_id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final tag = geo.classify((c['category_name'] ?? '').toString(), '');
+        out.add(LazyCat(
+          id: id,
+          type: type,
+          country: tag.country,
+          group: tag.group,
+        ));
+      }
+    }
+    return out;
+  }
+
+  Future<List<LazyCat>> movieCategories(GeoClassifier geo) =>
+      _lazyCats('get_vod_categories', ContentType.movie, geo);
+
+  Future<List<LazyCat>> seriesCategories(GeoClassifier geo) =>
+      _lazyCats('get_series_categories', ContentType.series, geo);
+
+  /// Tek bir film kategorisinin icerigi.
+  Future<List<Channel>> moviesIn(LazyCat cat) async {
+    final data = await _get('get_vod_streams', {'category_id': cat.id});
     if (data is! List) return [];
 
     final out = <Channel>[];
@@ -149,12 +179,11 @@ class XtreamApi {
       if (id == null || id.isEmpty) continue;
       final name = (s['name'] ?? '').toString().trim();
       final ext = _clean(s['container_extension']) ?? 'mp4';
-      final tag = geo.classify(cats[s['category_id']?.toString()] ?? '', name);
       out.add(Channel(
         name: name.isEmpty ? 'Film $id' : name,
         url: '$server/movie/$_u/$_p/$id.$ext',
-        group: tag.group,
-        country: tag.country,
+        group: cat.group,
+        country: cat.country,
         type: ContentType.movie,
         logo: _clean(s['stream_icon']),
         rating: _clean(s['rating']),
@@ -164,9 +193,9 @@ class XtreamApi {
     return out;
   }
 
-  Future<List<Channel>> seriesList(GeoClassifier geo) async {
-    final cats = await _categories('get_series_categories');
-    final data = await _get('get_series');
+  /// Tek bir dizi kategorisinin icerigi.
+  Future<List<Channel>> seriesIn(LazyCat cat) async {
+    final data = await _get('get_series', {'category_id': cat.id});
     if (data is! List) return [];
 
     final out = <Channel>[];
@@ -175,13 +204,12 @@ class XtreamApi {
       final id = s['series_id']?.toString();
       if (id == null || id.isEmpty) continue;
       final name = (s['name'] ?? '').toString().trim();
-      final tag = geo.classify(cats[s['category_id']?.toString()] ?? '', name);
       out.add(Channel(
         name: name.isEmpty ? 'Dizi $id' : name,
         url: '',
         seriesId: id,
-        group: tag.group,
-        country: tag.country,
+        group: cat.group,
+        country: cat.country,
         type: ContentType.series,
         logo: _clean(s['cover']),
         plot: _clean(s['plot']),
