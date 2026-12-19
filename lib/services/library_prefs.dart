@@ -155,3 +155,33 @@ String formatClock(Duration d) {
   final sec = (s % 60).toString().padLeft(2, '0');
   return h > 0 ? '$h:$m:$sec' : '$m:$sec';
 }
+
+/// En fazla kac "izlendi" isareti saklanir (kaynak basina).
+const int kMaxWatched = 3000;
+
+/// [keys] anahtarlarini izlendi kumesine ekler ([watched] true) ya da
+/// cikarir. Degisiklik yoksa AYNI nesneyi dondurur. En yeni isaret sonda
+/// durur; [max] asilirsa en eskiler silinir.
+Set<String> applyWatched(
+  Set<String> prev,
+  Iterable<String> keys,
+  bool watched, {
+  int max = kMaxWatched,
+}) {
+  final list = keys.toList();
+  if (list.isEmpty) return prev;
+  if (watched) {
+    if (list.every(prev.contains)) return prev;
+    final next = Set<String>.of(prev);
+    for (final k in list) {
+      next.remove(k);
+      next.add(k);
+    }
+    while (next.length > max) {
+      next.remove(next.first);
+    }
+    return next;
+  }
+  if (!list.any(prev.contains)) return prev;
+  return Set<String>.of(prev)..removeAll(list);
+}

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
+import 'play_more_sheet.dart';
 import 'player_settings.dart';
 import 'sleep_sheet.dart';
 import 'track_sheet.dart';
@@ -120,6 +121,44 @@ class _PlayerViewState extends State<PlayerView> {
                         ? const Center(child: CircularProgressIndicator())
                         : const SizedBox.shrink(),
                   ),
+                  if (app.reconnecting)
+                    StreamBuilder<bool>(
+                      stream: app.player.stream.buffering,
+                      initialData: app.player.state.buffering,
+                      builder: (context, snap) {
+                        if (!(app.reconnectWaiting || snap.data == true)) {
+                          return const SizedBox.shrink();
+                        }
+                        return Align(
+                          alignment: Alignment.topCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0xCC000000),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                child: Text(
+                                  'Yeniden bağlanılıyor '
+                                  '${app.reconnectAttempt}/${app.settings.reconnectTries}',
+                                  style: const TextStyle(
+                                      color: Colors.white, fontSize: 13),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  if (app.showStats)
+                    const Positioned(
+                      left: 12,
+                      top: 64,
+                      child: IgnorePointer(child: StatsPanel()),
+                    ),
                   if (app.playerError != null && ch != null)
                     StreamBuilder<bool>(
                       stream: app.player.stream.playing,
@@ -256,6 +295,13 @@ class _Overlay extends StatelessWidget {
                               ? Icons.star
                               : Icons.star_border),
                           onPressed: () => app.toggleFavorite(ch),
+                        ),
+                      if (ch != null)
+                        IconButton(
+                          color: Colors.white,
+                          tooltip: live ? 'Yenile ve yayın bilgisi' : 'Hız ve yayın bilgisi',
+                          icon: const Icon(Icons.more_vert),
+                          onPressed: () => showPlayMoreSheet(context),
                         ),
                     ],
                   ),

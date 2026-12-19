@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../state/app_state.dart';
+import '../version.dart';
 import 'category_sidebar.dart';
 import 'channel_panel.dart';
 import 'common.dart';
@@ -113,7 +114,7 @@ class HomeScreen extends StatelessWidget {
   PreferredSizeWidget _narrowBar(BuildContext context, AppState app) {
     return AppBar(
       title: Text(
-        app.active?.name ?? 'IPTV Oynatıcı',
+        app.active?.name ?? kAppName,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -289,7 +290,7 @@ class _Welcome extends StatelessWidget {
             children: [
               const Icon(Icons.live_tv, size: 80),
               const SizedBox(height: 16),
-              Text('IPTV Oynatıcı',
+              Text(kAppName,
                   style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 8),
               const Text(

@@ -37,7 +37,7 @@ if "usesCleartextTraffic" not in s:
         '<application\n        android:usesCleartextTraffic="true"',
         1,
     )
-s = re.sub(r'android:label="[^"]*"', 'android:label="IPTV Oynatici"', s, count=1)
+s = re.sub(r'android:label="[^"]*"', 'android:label="Dilmurod iptv"', s, count=1)
 
 if "android:allowBackup" in s:
     s = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', s, count=1)

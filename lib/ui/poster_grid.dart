@@ -63,6 +63,9 @@ class _PosterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fav = context.select<AppState, bool>((a) => a.isFavorite(item));
+    final isMovie = item.type == ContentType.movie;
+    final watched = context
+        .select<AppState, bool>((a) => isMovie && a.isWatched(item));
     final rating = double.tryParse((item.rating ?? '').trim()) ?? 0;
     final sub = [item.year, item.country]
         .where((s) => s != null && s.isNotEmpty && s != 'Diğer')
@@ -70,6 +73,10 @@ class _PosterCard extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => openItem(context, item),
+      // Filmde uzun basma: izlendi isaretini koyar / kaldirir.
+      onLongPress: isMovie
+          ? () => context.read<AppState>().toggleWatched(item)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -105,6 +112,13 @@ class _PosterCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                    ),
+                  if (watched)
+                    const Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: Icon(Icons.check_circle,
+                          size: 22, color: Colors.greenAccent),
                     ),
                   Positioned(
                     right: 2,

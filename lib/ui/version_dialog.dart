@@ -83,7 +83,7 @@ class _VersionDialogState extends State<_VersionDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('IPTV Oynatıcı'),
+      title: const Text(kAppName),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(

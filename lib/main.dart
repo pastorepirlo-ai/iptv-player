@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'state/app_state.dart';
+import 'version.dart';
 import 'ui/home_screen.dart';
 
 Future<void> main() async {
@@ -18,7 +19,7 @@ Future<void> main() async {
       size: const Size(1200, 720),
       minimumSize: const Size(480, 360),
       center: true,
-      title: 'IPTV Oynatıcı',
+      title: kAppName,
     );
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
@@ -40,7 +41,7 @@ class IptvApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'IPTV Oynatıcı',
+      title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

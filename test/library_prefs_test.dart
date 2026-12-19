@@ -201,4 +201,32 @@ void main() {
       expect(formatClock(const Duration(hours: 10, minutes: 1, seconds: 1)), '10:01:01');
     });
   });
+
+  group('izlendi isaretleri', () {
+    test('ekler, ayni nesneyi dondurur degisiklik yoksa', () {
+      const prev = <String>{'a'};
+      final n = applyWatched(prev, ['b', 'c'], true);
+      expect(n, {'a', 'b', 'c'});
+      expect(prev, {'a'}); // eski kume degismez
+      expect(identical(applyWatched(n, ['b'], true), n), isTrue);
+      expect(identical(applyWatched(n, const [], true), n), isTrue);
+    });
+
+    test('kaldirir; olmayan anahtarda ayni nesne', () {
+      final prev = <String>{'a', 'b'};
+      expect(applyWatched(prev, ['a'], false), {'b'});
+      expect(identical(applyWatched(prev, ['z'], false), prev), isTrue);
+    });
+
+    test('en yeni sonda; sinir asilinca en eskiler silinir', () {
+      var s = <String>{};
+      for (var i = 0; i < 5; i++) {
+        s = applyWatched(s, ['k$i'], true, max: 3);
+      }
+      expect(s.toList(), ['k2', 'k3', 'k4']);
+      // yeniden isaretleyince sona tasinir
+      s = applyWatched(s, ['k2'], true, max: 3);
+      expect(s.toList(), ['k3', 'k4', 'k2']);
+    });
+  });
 }

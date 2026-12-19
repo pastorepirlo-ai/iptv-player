@@ -20,11 +20,15 @@ class XtreamApi {
     required String server,
     required this.username,
     required this.password,
+    this.userAgent,
   }) : server = normalizeServer(server);
 
   final String server;
   final String username;
   final String password;
+
+  /// Ozel User-Agent (null: uygulamanin varsayilani).
+  final String? userAgent;
 
   static String normalizeServer(String input) {
     var s = input.trim();
@@ -58,7 +62,7 @@ class XtreamApi {
       ...?extra,
     });
     final res = await http
-        .get(uri, headers: {'User-Agent': kUserAgent})
+        .get(uri, headers: {'User-Agent': userAgent ?? kUserAgent})
         .timeout(const Duration(seconds: 120));
     if (res.statusCode != 200) {
       throw Exception('Sunucu hata verdi (${res.statusCode})');

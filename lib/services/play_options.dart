@@ -1,0 +1,252 @@
+/// Oynatici ayarlarinin saf (arayuzsuz) yardimcilari: tampon profilleri, dil
+/// secenekleri, User-Agent dogrulama, oynatma hizi, yeniden baglanma, canli
+/// yayin adresi secimi, EPG kaydirma ve istatistik metni.
+library;
+
+import '../models.dart';
+
+/// Canli yayin adresi bicimi. [auto]: once .ts, olmazsa .m3u8 (eski davranis).
+enum LiveFormat {
+  auto('Otomatik', '.ts dener, olmazsa .m3u8'),
+  ts('TS', 'Yalnızca .ts'),
+  hls('HLS', 'Yalnızca .m3u8');
+
+  const LiveFormat(this.label, this.hint);
+
+  final String label;
+  final String hint;
+}
+
+/// Oynatilacak adresi secer. [alt] true ise (otomatik yedek deneme) alternatif
+/// adres kullanilir. Yalnizca canli yayinda ve alternatif adres varsa
+/// [format] etkili olur.
+String chooseStreamUrl({
+  required String url,
+  String? altUrl,
+  required bool live,
+  required LiveFormat format,
+  bool alt = false,
+}) {
+  if (altUrl == null) return url;
+  if (alt) return altUrl;
+  if (live && format == LiveFormat.hls) return altUrl;
+  return url;
+}
+
+/// Hata aninda yedek (alternatif) adres denenmeli mi?
+bool shouldTryAlt({
+  required bool triedAlt,
+  required bool hasAlt,
+  required LiveFormat format,
+}) =>
+    !triedAlt && hasAlt && format == LiveFormat.auto;
+
+/// Canli yayin koparsa yeniden baglanilmali mi? [used]: bu yayin icin
+/// simdiye kadar yapilan deneme sayisi.
+bool shouldReconnect({
+  required bool enabled,
+  required bool live,
+  required int used,
+  required int max,
+}) =>
+    enabled && live && used < max;
+
+/// EPG programlarini [hours] saat kaydirir (negatif: geriye). Degisiklik yoksa
+/// ayni nesneyi dondurur; kaynak degismez.
+Map<String, List<Programme>> shiftEpg(
+  Map<String, List<Programme>> src,
+  int hours,
+) {
+  if (hours == 0 || src.isEmpty) return src;
+  final d = Duration(hours: hours);
+  return {
+    for (final e in src.entries)
+      e.key: [
+        for (final p in e.value)
+          Programme(
+            start: p.start.add(d),
+            stop: p.stop.add(d),
+            title: p.title,
+            desc: p.desc,
+          ),
+      ],
+  };
+}
+
+/// "+2 sa", "-3 sa", "0 sa".
+String formatShift(int hours) => hours > 0 ? '+$hours sa' : '$hours sa';
+
+/// Yayin tamponu profili. [standard] mpv'nin ve media_kit'in kendi
+/// varsayilanidir; uygulama acilirken hicbir sey degistirilmez.
+enum BufferProfile {
+  standard('Standart', 'Varsayılan ayar'),
+  medium('Orta (20 sn)', 'Çoğu yayın için dengeli'),
+  large('Büyük (60 sn)', 'Kesilen, kararsız yayınlar için'),
+  lowLatency('Düşük gecikme', 'Canlı yayına en yakın; kesilme olabilir');
+
+  const BufferProfile(this.label, this.hint);
+
+  final String label;
+  final String hint;
+}
+
+/// Profilin mpv degerleri (secenek adi -> deger).
+Map<String, String> bufferProps(BufferProfile p) {
+  switch (p) {
+    case BufferProfile.standard:
+      return const {
+        'demuxer-readahead-secs': '1',
+        'demuxer-max-bytes': '32MiB',
+        'demuxer-max-back-bytes': '150MiB',
+        'cache-pause': 'yes',
+      };
+    case BufferProfile.medium:
+      return const {
+        'demuxer-readahead-secs': '20',
+        'demuxer-max-bytes': '64MiB',
+        'demuxer-max-back-bytes': '16MiB',
+        'cache-pause': 'yes',
+      };
+    case BufferProfile.large:
+      return const {
+        'demuxer-readahead-secs': '60',
+        'demuxer-max-bytes': '150MiB',
+        'demuxer-max-back-bytes': '50MiB',
+        'cache-pause': 'yes',
+      };
+    case BufferProfile.lowLatency:
+      return const {
+        'demuxer-readahead-secs': '1',
+        'demuxer-max-bytes': '8MiB',
+        'demuxer-max-back-bytes': '4MiB',
+        'cache-pause': 'no',
+      };
+  }
+}
+
+/// Varsayilan ses/altyazi dili secenekleri: ayar anahtari -> gosterilen ad.
+const Map<String, String> kLangChoices = {
+  'tur': 'Türkçe',
+  'uzb': 'Özbekçe',
+  'rus': 'Rusça',
+  'eng': 'İngilizce',
+  'deu': 'Almanca',
+  'aze': 'Azerice',
+  'ara': 'Arapça',
+};
+
+/// mpv'nin `alang` / `slang` seceneginde kullanilan dil kodlari (iki ve uc harf).
+const Map<String, String> _langCodes = {
+  'tur': 'tur,tr',
+  'uzb': 'uzb,uz',
+  'rus': 'rus,ru',
+  'eng': 'eng,en',
+  'deu': 'deu,ger,de',
+  'aze': 'aze,az',
+  'ara': 'ara,ar',
+};
+
+/// Ayardaki dil anahtarini mpv dil listesine cevirir; bilinmiyorsa bos metin
+/// (mpv'de "otomatik" anlamina gelir).
+String mpvLangList(String? key) => _langCodes[key] ?? '';
+
+/// Kayitli dil anahtari gecerli mi.
+String? validLang(Object? v) => v is String && _langCodes.containsKey(v) ? v : null;
+
+/// Ozel User-Agent'i temizler. Bos ya da gecersizse (kontrol karakteri,
+/// 200 karakterden uzun) null doner.
+String? cleanUserAgent(String? raw) {
+  if (raw == null) return null;
+  final t = raw.trim();
+  if (t.isEmpty || t.length > 200) return null;
+  for (final r in t.runes) {
+    if (r < 0x20 || r == 0x7f) return null;
+  }
+  return t;
+}
+
+/// Oynatma hizi secenekleri (film ve dizi).
+const List<double> kSpeedChoices = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+/// 1.0 -> "1x", 0.75 -> "0.75x", 1.5 -> "1.5x".
+String formatSpeed(double v) {
+  final s = v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+  return '${s}x';
+}
+
+/// mpv'den okunan istatistik ozelliklerinin gosterilecek satirlari.
+/// [p] anahtarlari mpv ozellik adlaridir; eksik ya da bos olanlar atlanir.
+List<String> statsLines(Map<String, String> p) {
+  String? v(String k) {
+    final s = p[k];
+    if (s == null) return null;
+    final t = s.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  String? bitrate(String k) {
+    final n = double.tryParse(v(k) ?? '');
+    if (n == null || n <= 0) return null;
+    // mpv bit/sn verir.
+    return n >= 1e6
+        ? '${(n / 1e6).toStringAsFixed(2)} Mb/sn'
+        : '${(n / 1e3).round()} kb/sn';
+  }
+
+  String? fps(String k) {
+    final n = double.tryParse(v(k) ?? '');
+    if (n == null || n <= 0) return null;
+    return n == n.roundToDouble() ? n.toStringAsFixed(0) : n.toStringAsFixed(2);
+  }
+
+  final out = <String>[];
+  final codec = v('video-codec');
+  final w = v('video-params/w');
+  final h = v('video-params/h');
+  final size = (w != null && h != null) ? '$w×$h' : null;
+  final f = fps('container-fps');
+  final vparts = [
+    if (codec != null) codec,
+    if (size != null) size,
+    if (f != null) '$f fps',
+  ];
+  if (vparts.isNotEmpty) out.add('Görüntü: ${vparts.join(' · ')}');
+
+  final vb = bitrate('video-bitrate');
+  if (vb != null) out.add('Görüntü hızı: $vb');
+
+  final hw = v('hwdec-current');
+  out.add('Çözücü: ${hw == null || hw == 'no' ? 'yazılım' : hw}');
+
+  final ac = v('audio-codec-name');
+  final ab = bitrate('audio-bitrate');
+  if (ac != null || ab != null) {
+    out.add('Ses: ${[if (ac != null) ac, if (ab != null) ab].join(' · ')}');
+  }
+
+  final drops = v('frame-drop-count');
+  final ddrops = v('decoder-frame-drop-count');
+  if (drops != null || ddrops != null) {
+    out.add('Atlanan kare: ${drops ?? '0'} (çözücü ${ddrops ?? '0'})');
+  }
+
+  final cache = double.tryParse(v('demuxer-cache-duration') ?? '');
+  if (cache != null) out.add('Tamponda: ${cache.toStringAsFixed(1)} sn');
+
+  return out;
+}
+
+/// [statsLines] icin okunacak mpv ozellikleri.
+const List<String> kStatsProps = [
+  'video-codec',
+  'video-params/w',
+  'video-params/h',
+  'container-fps',
+  'video-bitrate',
+  'hwdec-current',
+  'audio-codec-name',
+  'audio-bitrate',
+  'frame-drop-count',
+  'decoder-frame-drop-count',
+  'demuxer-cache-duration',
+];

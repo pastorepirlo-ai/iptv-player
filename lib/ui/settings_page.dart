@@ -10,6 +10,7 @@ import '../services/xtream_api.dart';
 import '../state/app_state.dart';
 import '../version.dart';
 import 'player_settings.dart';
+import 'settings_extra.dart';
 import 'sources_page.dart' show AddSourcePage;
 import 'version_dialog.dart';
 
@@ -579,6 +580,8 @@ class _GeneralSection extends StatelessWidget {
         const SizedBox(height: 8),
         _HiddenCategories(app: app),
         const SizedBox(height: 24),
+        const LibraryExtraSettings(),
+        const SizedBox(height: 24),
         const _TmdbCard(),
       ],
     );
@@ -780,6 +783,7 @@ class _PlayerSection extends StatelessWidget {
           subtitle: const Text('Ölçeklendirme ve renk'),
           onTap: () => showPlayerSettings(context),
         ),
+        const PlayerExtraSettings(),
       ],
     );
   }
@@ -861,7 +865,7 @@ class _AboutSection extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('IPTV Oynatıcı', style: _heading),
+        const Text(kAppName, style: _heading),
         const SizedBox(height: 4),
         Text('Sürüm $kAppVersion (derleme $kAppBuild)'),
         const SizedBox(height: 12),

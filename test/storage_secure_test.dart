@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_player/models.dart';
+import 'package:iptv_player/services/backup.dart';
 import 'package:iptv_player/services/library_prefs.dart';
 import 'package:iptv_player/services/secret_store.dart';
 import 'package:iptv_player/services/secrets.dart';
@@ -239,6 +240,59 @@ void main() {
     await storage.deleteCache('1');
     expect(storage.loadHidden('1'), isEmpty);
     expect(storage.loadProgress('1'), isEmpty);
+  });
+
+  test('izlendi isaretleri maskeli yazilir, acik okunur ve kaynak silinince silinir',
+      () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    final key = '$_server/series/$_user/$_pass/9.mkv';
+    await storage.saveWatched('1', [key, 'series:42']);
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('wat_1')!.join();
+    expect(raw.contains(_pass), isFalse);
+    expect(raw.contains(_user), isFalse);
+    expect(raw.contains('tv-demo.example'), isFalse);
+
+    expect(storage.loadWatched('1').toList(), [key, 'series:42']);
+
+    await storage.deleteCache('1');
+    expect(storage.loadWatched('1'), isEmpty);
+  });
+
+  test('yedek icin disari verilen listeler maskeli; geri yuklenince acik okunur',
+      () async {
+    final store = MemorySecretStore();
+    final storage = await _open(store, {});
+    await storage.loadSources();
+    await storage.saveSources([_legacy]);
+
+    final c = _channel();
+    await storage.saveFavorites('1', [c]);
+    await storage.saveWatched('1', [c.url]);
+    await storage.saveHidden('1', {'live|TR|Spor'});
+
+    final out = storage.exportPerSource('1');
+    expect(out.keys.toSet(), kPerSourceKeys.toSet());
+    final text = jsonEncode(out);
+    expect(text.contains(_pass), isFalse);
+    expect(text.contains(_user), isFalse);
+    expect(text.contains('tv-demo.example'), isFalse);
+    // Yedegin kendi guvenlik kontrolu de temiz bulur.
+    expect(storage.allMaskers.every((m) => m.mask(text) == text), isTrue);
+
+    // Baska bir (bos) cihaza geri yukleme: ayni kimlik bilgisiyle acik okunur.
+    final other = await _open(MemorySecretStore(), {});
+    await other.loadSources();
+    await other.saveSources([_legacy]);
+    await other.importPerSource('1', out);
+    expect(other.loadFavorites('1').values.single.url, c.url);
+    expect(other.loadWatched('1'), {c.url});
+    expect(other.loadHidden('1'), {'live|TR|Spor'});
   });
 
   test('TMDb anahtari yalnizca guvenli depoda durur', () async {

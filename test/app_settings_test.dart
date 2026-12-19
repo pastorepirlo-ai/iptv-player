@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_player/models.dart';
 import 'package:iptv_player/services/app_settings.dart';
+import 'package:iptv_player/services/play_options.dart';
 
 void main() {
   group('AppSettings', () {
@@ -65,6 +66,114 @@ void main() {
 
     test('kaydedilen metinde gizli bilgi alani yok', () {
       final raw = const AppSettings(defaultSourceId: 'id1').encode();
+      expect(raw.contains('http'), isFalse);
+      expect(raw.contains('password'), isFalse);
+    });
+  });
+
+  group('AppSettings: v0.3.0 oynatici ayarlari', () {
+    test('varsayilanlar eski davranisa esit', () {
+      const s = AppSettings();
+      expect(s.autoReconnect, isTrue);
+      expect(s.reconnectTries, 3);
+      expect(s.reconnectDelaySec, 2);
+      expect(s.bufferProfile, BufferProfile.standard);
+      expect(s.userAgent, isNull);
+      expect(s.liveFormat, LiveFormat.auto);
+      expect(s.epgShiftHours, 0);
+      expect(s.softwareDecode, isFalse);
+      expect(s.deinterlace, isFalse);
+      expect(s.audioLang, isNull);
+      expect(s.subLang, isNull);
+    });
+
+    test('eski surumden kalan ayar metni yeni alanlari varsayilana birakir', () {
+      final s = AppSettings.parse(
+        '{"autoPlayNext":false,"skipSeconds":30,"startSection":"movie",'
+        '"defaultSourceId":"x"}',
+      );
+      expect(s.autoPlayNext, isFalse);
+      expect(s.skipSeconds, 30);
+      expect(s.defaultSourceId, 'x');
+      expect(s.autoReconnect, isTrue);
+      expect(s.reconnectTries, 3);
+      expect(s.bufferProfile, BufferProfile.standard);
+      expect(s.liveFormat, LiveFormat.auto);
+    });
+
+    test('tum yeni alanlar gidis-donus', () {
+      const s = AppSettings(
+        autoReconnect: false,
+        reconnectTries: 8,
+        reconnectDelaySec: 5,
+        bufferProfile: BufferProfile.lowLatency,
+        userAgent: 'MyPlayer/2.0',
+        liveFormat: LiveFormat.ts,
+        epgShiftHours: 3,
+        softwareDecode: true,
+        deinterlace: true,
+        audioLang: 'rus',
+        subLang: 'tur',
+      );
+      final r = AppSettings.parse(s.encode());
+      expect(r.autoReconnect, isFalse);
+      expect(r.reconnectTries, 8);
+      expect(r.reconnectDelaySec, 5);
+      expect(r.bufferProfile, BufferProfile.lowLatency);
+      expect(r.userAgent, 'MyPlayer/2.0');
+      expect(r.liveFormat, LiveFormat.ts);
+      expect(r.epgShiftHours, 3);
+      expect(r.softwareDecode, isTrue);
+      expect(r.deinterlace, isTrue);
+      expect(r.audioLang, 'rus');
+      expect(r.subLang, 'tur');
+    });
+
+    test('gecersiz yeni alanlar yalniz kendi varsayilanina doner', () {
+      final s = AppSettings.parse(
+        '{"skipSeconds":60,"autoReconnect":"evet","reconnectTries":99,'
+        '"reconnectDelaySec":0,"bufferProfile":"dev","userAgent":"a\\nb",'
+        '"liveFormat":"mp4","epgShiftHours":-40,"softwareDecode":1,'
+        '"deinterlace":"x","audioLang":"klingon","subLang":7}',
+      );
+      expect(s.skipSeconds, 60);
+      expect(s.autoReconnect, isTrue);
+      expect(s.reconnectTries, 3);
+      expect(s.reconnectDelaySec, 2);
+      expect(s.bufferProfile, BufferProfile.standard);
+      expect(s.userAgent, isNull);
+      expect(s.liveFormat, LiveFormat.auto);
+      expect(s.epgShiftHours, 0);
+      expect(s.softwareDecode, isFalse);
+      expect(s.deinterlace, isFalse);
+      expect(s.audioLang, isNull);
+      expect(s.subLang, isNull);
+    });
+
+    test('sinir degerler kabul edilir', () {
+      final s = AppSettings.parse(
+        '{"reconnectTries":1,"reconnectDelaySec":10,"epgShiftHours":-12}',
+      );
+      expect(s.reconnectTries, kMinReconnectTries);
+      expect(s.reconnectDelaySec, kMaxReconnectDelay);
+      expect(s.epgShiftHours, kMinEpgShift);
+      final t = AppSettings.parse('{"reconnectTries":10,"epgShiftHours":12}');
+      expect(t.reconnectTries, kMaxReconnectTries);
+      expect(t.epgShiftHours, kMaxEpgShift);
+    });
+
+    test('copyWith: temizleme bayraklari', () {
+      const s = AppSettings(userAgent: 'x', audioLang: 'tur', subLang: 'eng');
+      expect(s.copyWith(deinterlace: true).userAgent, 'x');
+      expect(s.copyWith(clearUserAgent: true).userAgent, isNull);
+      expect(s.copyWith(clearAudioLang: true).audioLang, isNull);
+      expect(s.copyWith(clearAudioLang: true).subLang, 'eng');
+      expect(s.copyWith(clearSubLang: true).subLang, isNull);
+      expect(s.copyWith(audioLang: 'rus').audioLang, 'rus');
+    });
+
+    test('kaydedilen metinde adres ya da sifre alani yok', () {
+      final raw = const AppSettings(userAgent: 'MyPlayer/1.0').encode();
       expect(raw.contains('http'), isFalse);
       expect(raw.contains('password'), isFalse);
     });

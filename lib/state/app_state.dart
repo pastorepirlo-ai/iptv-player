@@ -11,12 +11,14 @@ import 'package:window_manager/window_manager.dart';
 
 import '../models.dart';
 import '../services/app_settings.dart';
+import '../services/backup.dart';
 import '../services/country.dart';
 import '../services/diagnostics.dart';
 import '../services/epg_service.dart';
 import '../services/item_info.dart';
 import '../services/library_prefs.dart';
 import '../services/m3u_parser.dart';
+import '../services/play_options.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
 import '../services/storage.dart';
@@ -120,11 +122,38 @@ class AppState extends ChangeNotifier {
     for (final k in Storage.pictureKeys) k: 0,
   };
 
+  /// Gosterilen EPG (saat kaydirma uygulanmis) ve sunucudan gelen ham hali.
   Map<String, List<Programme>> epg = {};
+  Map<String, List<Programme>> _epgRaw = {};
   String? _epgUrl;
   bool _epgLoading = false;
 
   bool _triedAlt = false;
+
+  /// Oynatma hizi (film ve dizi); yeni icerikte 1x'e doner.
+  double speed = 1.0;
+
+  /// Canli yayinda otomatik yeniden baglanma durumu: [reconnecting] deneme
+  /// sirasinda, [reconnectWaiting] denemeler arasi beklemede true olur.
+  bool reconnecting = false;
+  bool reconnectWaiting = false;
+  int _reconnectUsed = 0;
+  Timer? _reconnectTimer;
+  Timer? _stableTimer;
+
+  /// Yeniden baglanma sirasi (arayuzde "1/3" gostermek icin).
+  int get reconnectAttempt => _reconnectUsed;
+
+  /// Izlendi olarak isaretlenen film/bolum anahtarlari.
+  Set<String> _watched = {};
+
+  /// Oynaticida yayin istatistik kutusu acik mi.
+  bool showStats = false;
+
+  void toggleStats() {
+    showStats = !showStats;
+    notifyListeners();
+  }
   StreamSubscription<String>? _errSub;
   StreamSubscription<bool>? _playSub;
   StreamSubscription<bool>? _doneSub;
@@ -157,6 +186,8 @@ class AppState extends ChangeNotifier {
     for (final e in picture.entries) {
       if (e.value != 0) await _setProp(e.key, e.value);
     }
+    // Yalnizca varsayilandan farkli oynatici ayarlari uygulanir.
+    await _syncPlayerProps(const AppSettings(), settings);
 
     _errSub = player.stream.error.listen(_onPlayerError);
     _playSub = player.stream.playing.listen((p) {
@@ -165,9 +196,16 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     });
-    // Bir bolum bitince siradaki bolume gec.
+    // Bir bolum bitince siradaki bolume gec; canli yayin kendiliginden
+    // biterse (sunucu baglantiyi kapatti) yeniden baglan.
     _doneSub = player.stream.completed.listen((done) {
-      if (done && settings.autoPlayNext && current?.type == ContentType.series) zap(1);
+      if (!done) return;
+      if (current?.type == ContentType.live) {
+        _logPlayerError('Yayın kesildi');
+        _scheduleReconnect();
+        return;
+      }
+      if (settings.autoPlayNext && current?.type == ContentType.series) zap(1);
     });
     // Film/bolumde kaldigi yeri 10 saniyede bir kaydet.
     _progTimer = Timer.periodic(const Duration(seconds: 10), (_) => _flushProgress());
@@ -203,7 +241,7 @@ class AppState extends ChangeNotifier {
     switch (s.type) {
       case SourceType.m3uUrl:
         final res = await http
-            .get(Uri.parse(s.url), headers: {'User-Agent': kUserAgent})
+            .get(Uri.parse(s.url), headers: {'User-Agent': settings.userAgent ?? kUserAgent})
             .timeout(const Duration(seconds: 120));
         if (res.statusCode != 200) {
           throw Exception('Sunucu hata verdi (${res.statusCode})');
@@ -219,6 +257,7 @@ class AppState extends ChangeNotifier {
           server: s.url,
           username: s.username ?? '',
           password: s.password ?? '',
+          userAgent: settings.userAgent,
         );
         await api.authenticate();
         final geo = GeoClassifier();
@@ -248,6 +287,7 @@ class AppState extends ChangeNotifier {
       server: s.url,
       username: s.username ?? '',
       password: s.password ?? '',
+      userAgent: settings.userAgent,
     );
   }
 
@@ -324,7 +364,7 @@ class AppState extends ChangeNotifier {
       current = null;
       _infoFutures.clear();
       _seriesTmdb.clear();
-      epg = {};
+      _clearEpg();
       error = null;
       _loadLibrary();
       section = settings.startSection;
@@ -383,9 +423,37 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------------ Ayarlar
 
   Future<void> updateSettings(AppSettings s) async {
+    final old = settings;
     settings = s;
+    if (old.epgShiftHours != s.epgShiftHours) {
+      epg = shiftEpg(_epgRaw, s.epgShiftHours);
+    }
     notifyListeners();
     await _storage.saveSettings(s.encode());
+    await _syncPlayerProps(old, s);
+  }
+
+  /// Oynatici ayarlarindan degisenleri mpv'ye uygular. Desteklenmeyen bir
+  /// ozellik sessizce atlanir. Donanim cozucu ve dil tercihi bir sonraki
+  /// yayinda etkili olur.
+  Future<void> _syncPlayerProps(AppSettings old, AppSettings now) async {
+    if (old.softwareDecode != now.softwareDecode) {
+      await _setStr('hwdec', now.softwareDecode ? 'no' : 'auto-safe');
+    }
+    if (old.deinterlace != now.deinterlace) {
+      await _setStr('deinterlace', now.deinterlace ? 'yes' : 'no');
+    }
+    if (old.audioLang != now.audioLang) {
+      await _setStr('alang', mpvLangList(now.audioLang));
+    }
+    if (old.subLang != now.subLang) {
+      await _setStr('slang', mpvLangList(now.subLang));
+    }
+    if (old.bufferProfile != now.bufferProfile) {
+      for (final e in bufferProps(now.bufferProfile).entries) {
+        await _setStr(e.key, e.value);
+      }
+    }
   }
 
   /// Acilista otomatik acilacak listeyi belirler (null: kaldirir).
@@ -430,6 +498,7 @@ class AppState extends ChangeNotifier {
           server: s.url,
           username: s.username ?? '',
           password: s.password ?? '',
+          userAgent: settings.userAgent,
         );
         await api.authenticate();
         final acc = await api.account();
@@ -466,6 +535,68 @@ class AppState extends ChangeNotifier {
         errors: playerErrors,
       );
 
+  // --------------------------------------------------------------- Yedekleme
+
+  /// Yedek metni (JSON). Adres, kullanici adi, sifre, EPG adresi ve TMDb
+  /// anahtari icermez. Hazirlanamazsa ya da metinde gizli bir deger
+  /// bulunursa null dondurur.
+  String? backupText() {
+    _flushProgress();
+    return buildBackup(
+      settings: settings,
+      picture: picture,
+      scale: scaleMode.name,
+      volume: volume,
+      sources: [
+        for (final s in sources)
+          SourceBackup(s.name, _storage.exportPerSource(s.id)),
+      ],
+      now: DateTime.now(),
+      maskers: _storage.allMaskers,
+    );
+  }
+
+  /// Panodan alinan yedek metnini geri yukler. Listeler adlarina gore
+  /// eslestirilir; eslesmeyen listenin verisi atlanir. Listelerin adresi ve
+  /// sifresi bu islemle degismez.
+  Future<(bool, String)> restoreBackup(String? raw) async {
+    final data = parseBackup(raw, pictureKeys: Storage.pictureKeys);
+    if (data == null) {
+      return (false, 'Panodaki metin geçerli bir yedek değil. Hiçbir şey değişmedi.');
+    }
+    // Liste kimligi cihaza ozeldir: yerel acilis listesi korunur.
+    var st = data.settings;
+    final keepDefault = settings.defaultSourceId;
+    if (keepDefault != null) st = st.copyWith(defaultSourceId: keepDefault);
+    await updateSettings(st);
+
+    for (final e in data.picture.entries) {
+      await setPicture(e.key, e.value);
+    }
+    final sc = ScaleMode.values.where((m) => m.name == data.scale).firstOrNull;
+    if (sc != null) await setScaleMode(sc);
+    final vol = data.volume;
+    if (vol != null) await setVolume(vol);
+
+    final local = [for (final s in sources) (s.id, s.name)];
+    var restored = 0;
+    var skipped = 0;
+    for (final b in data.sources) {
+      final id = matchSourceId(b.name, local);
+      if (id == null) {
+        if (b.lists.isNotEmpty) skipped++;
+        continue;
+      }
+      await _storage.importPerSource(id, b.lists);
+      restored++;
+    }
+    _loadLibrary();
+    _applyFilter();
+    notifyListeners();
+    final tail = skipped > 0 ? ' $skipped listenin verisi, ad eşleşmediği için atlandı.' : '';
+    return (true, 'Yedek geri yüklendi: ayarlar ve $restored liste.$tail');
+  }
+
   Future<void> _reset() async {
     await player.stop();
     channels = [];
@@ -477,7 +608,7 @@ class AppState extends ChangeNotifier {
     visible = [];
     tree = [];
     sectionCount = 0;
-    epg = {};
+    _clearEpg();
     current = null;
     _queue = [];
     _infoFutures.clear();
@@ -844,7 +975,8 @@ class AppState extends ChangeNotifier {
     try {
       final data = await EpgService.load(url, ids);
       if (active?.id == sid) {
-        epg = data;
+        _epgRaw = data;
+        epg = shiftEpg(data, settings.epgShiftHours);
         notifyListeners();
       }
     } catch (_) {
@@ -852,6 +984,11 @@ class AppState extends ChangeNotifier {
     } finally {
       _epgLoading = false;
     }
+  }
+
+  void _clearEpg() {
+    _epgRaw = {};
+    epg = {};
   }
 
   List<Programme> programmesFor(Channel c) => _programmes(c) ?? const [];
@@ -1008,14 +1145,23 @@ class AppState extends ChangeNotifier {
         ? {}
         : {for (final e in _storage.loadProgress(id)) e.channel.key: e};
     hiddenCats = id == null ? {} : _storage.loadHidden(id);
+    _watched = id == null ? {} : _storage.loadWatched(id);
   }
 
   /// Oynatilan film/bolumun konumunu kaydeder (canli yayinda bir sey yapmaz).
-  void _flushProgress() {
+  /// [markWatched] true ise sonuna kadar izlenen icerik "izlendi" olur; bunu
+  /// yalnizca icerik degisirken ya da kapanirken kullan (yeni icerik acilirken
+  /// eski konum okunabilir).
+  void _flushProgress({bool markWatched = false}) {
     final c = current;
     final id = active?.id;
     if (c == null || id == null || c.type == ContentType.live) return;
     final st = player.state;
+    // Sonuna kadar izlenen film/bolum otomatik "izlendi" olur.
+    if (markWatched &&
+        isFinished(st.position.inMilliseconds, st.duration.inMilliseconds)) {
+      unawaited(setWatched([c], true));
+    }
     final next = applyProgress(
       _progress,
       c,
@@ -1135,17 +1281,43 @@ class AppState extends ChangeNotifier {
   // ----------------------------------------------------------------- Oynatma
 
   /// [resume] false ise kayitli "kaldigi yer" silinir ve bastan baslanir.
-  Future<void> play(Channel c, {bool alt = false, bool resume = true}) async {
+  ///
+  /// [auto] true ise bu cagri otomatik yeniden baglanmadir: deneme sayaci
+  /// sifirlanmaz. Yedek adres denemesi ([alt]) de sayaci sifirlamaz.
+  Future<void> play(
+    Channel c, {
+    bool alt = false,
+    bool resume = true,
+    bool auto = false,
+  }) async {
     // Onceki film/bolumun kaldigi yeri, yeni yayina gecmeden once kaydet.
-    if (current?.key != c.key) _flushProgress();
+    if (current?.key != c.key) _flushProgress(markWatched: true);
+    if (!auto && !alt) {
+      _reconnectUsed = 0;
+      _reconnectTimer?.cancel();
+      reconnecting = false;
+      reconnectWaiting = false;
+    }
     current = c;
     playerError = null;
     _triedAlt = alt;
-    if (!alt) _touchRecent(c);
+    if (!alt && !auto) _touchRecent(c);
     notifyListeners();
-    final url = (alt && c.altUrl != null) ? c.altUrl! : c.url;
+    final url = chooseStreamUrl(
+      url: c.url,
+      altUrl: c.altUrl,
+      live: c.type == ContentType.live,
+      format: settings.liveFormat,
+      alt: alt,
+    );
+    if (!alt && !auto && speed != 1.0) {
+      speed = 1.0;
+      try {
+        await player.setRate(1.0);
+      } catch (_) {}
+    }
     final headers = <String, String>{
-      'User-Agent': c.userAgent ?? kUserAgent,
+      'User-Agent': c.userAgent ?? settings.userAgent ?? kUserAgent,
       if (c.referrer != null) 'Referer': c.referrer!,
     };
     // Onceki yayinda secilen ses/altyazi izi yeni yayinda yoksa sessiz kalmasin.
@@ -1161,6 +1333,7 @@ class AppState extends ChangeNotifier {
     }
     final start = c.type == ContentType.live ? null : resumeStart(_progress[c.key]);
     await player.open(Media(url, httpHeaders: headers, start: start));
+    if (c.type == ContentType.live) _armStable();
   }
 
   bool _tracksChosen = false;
@@ -1187,14 +1360,114 @@ class AppState extends ChangeNotifier {
 
   void _onPlayerError(String err) {
     _logPlayerError(err);
+    _stableTimer?.cancel();
     final c = current;
-    if (c != null && !_triedAlt && c.altUrl != null) {
+    if (c != null &&
+        shouldTryAlt(
+          triedAlt: _triedAlt,
+          hasAlt: c.altUrl != null,
+          format: settings.liveFormat,
+        )) {
       play(c, alt: true);
       return;
     }
+    if (_scheduleReconnect()) return;
+    reconnecting = false;
+    reconnectWaiting = false;
     playerError = 'Yayın açılamadı';
     notifyListeners();
   }
+
+  /// Canli yayin koptuysa, ayarlardaki sinira kadar kisa beklemeyle yeniden
+  /// dener. Zamanlama yapildiysa true doner.
+  bool _scheduleReconnect() {
+    final c = current;
+    if (c == null ||
+        !shouldReconnect(
+          enabled: settings.autoReconnect,
+          live: c.type == ContentType.live,
+          used: _reconnectUsed,
+          max: settings.reconnectTries,
+        )) {
+      return false;
+    }
+    _reconnectUsed++;
+    reconnecting = true;
+    reconnectWaiting = true;
+    _stableTimer?.cancel();
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(Duration(seconds: settings.reconnectDelaySec), () {
+      reconnectWaiting = false;
+      final cur = current;
+      if (cur == null || cur.key != c.key) {
+        reconnecting = false;
+        notifyListeners();
+        return;
+      }
+      unawaited(play(cur, auto: true));
+    });
+    notifyListeners();
+    return true;
+  }
+
+  /// Yayin 30 sn kesintisiz surerse yeniden baglanma sayaci sifirlanir.
+  void _armStable() {
+    _stableTimer?.cancel();
+    _stableTimer = Timer(const Duration(seconds: 30), () {
+      _reconnectUsed = 0;
+      if (reconnecting) {
+        reconnecting = false;
+        notifyListeners();
+      }
+    });
+  }
+
+  /// Canli yayini elle yeniler (yayin donmus ya da koptuysa).
+  Future<void> reloadStream() async {
+    final c = current;
+    if (c != null) await play(c);
+  }
+
+  // ------------------------------------------------- Hiz, istatistik, izlendi
+
+  Future<void> setSpeed(double v) async {
+    if (!kSpeedChoices.contains(v)) return;
+    speed = v;
+    notifyListeners();
+    try {
+      await player.setRate(v);
+    } catch (_) {}
+  }
+
+  /// Oynatici istatistikleri (mpv ozellikleri). Okunamayan ozellikler atlanir.
+  Future<Map<String, String>> readStats() async {
+    final out = <String, String>{};
+    for (final k in kStatsProps) {
+      final v = await _getStr(k);
+      if (v != null && v.isNotEmpty) out[k] = v;
+    }
+    return out;
+  }
+
+  bool isWatched(Channel c) => _watched.contains(c.key);
+
+  /// Bolum ve film anahtari (oynatma adresi) ile sorgu; dizi bolumleri icin.
+  bool isWatchedKey(String key) => _watched.contains(key);
+
+  /// [items] icin izlendi isaretini koyar ya da kaldirir.
+  Future<void> setWatched(Iterable<Channel> items, bool watched) =>
+      setWatchedKeys([for (final c in items) c.key], watched);
+
+  Future<void> setWatchedKeys(Iterable<String> keys, bool watched) async {
+    final next = applyWatched(_watched, keys, watched);
+    if (identical(next, _watched)) return;
+    _watched = next;
+    notifyListeners();
+    final id = active?.id;
+    if (id != null) await _storage.saveWatched(id, _watched);
+  }
+
+  Future<void> toggleWatched(Channel c) => setWatched([c], !isWatched(c));
 
   /// Onceki / sonraki kanal ya da bolum (+1 sonraki, -1 onceki).
   bool get canZap {
@@ -1235,7 +1508,11 @@ class AppState extends ChangeNotifier {
 
   /// Oynatmayi durdurur (film/dizi sayfasindan cikinca).
   Future<void> stopPlayback() async {
-    _flushProgress();
+    _flushProgress(markWatched: true);
+    _reconnectTimer?.cancel();
+    _stableTimer?.cancel();
+    reconnecting = false;
+    reconnectWaiting = false;
     current = null;
     playerError = null;
     notifyListeners();
@@ -1268,6 +1545,23 @@ class AppState extends ChangeNotifier {
       await (player.platform as dynamic).setProperty(key, value.toString());
     } catch (_) {
       // Bu surucu ozelligi desteklemiyorsa sessizce gecilir.
+    }
+  }
+
+  Future<void> _setStr(String key, String value) async {
+    try {
+      await (player.platform as dynamic).setProperty(key, value);
+    } catch (_) {
+      // Bu surucu ozelligi desteklemiyorsa sessizce gecilir.
+    }
+  }
+
+  Future<String?> _getStr(String key) async {
+    try {
+      final v = await (player.platform as dynamic).getProperty(key);
+      return v?.toString();
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1351,9 +1645,11 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    _flushProgress();
+    _flushProgress(markWatched: true);
     _sleepTimer?.cancel();
     _progTimer?.cancel();
+    _reconnectTimer?.cancel();
+    _stableTimer?.cancel();
     _tick?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();

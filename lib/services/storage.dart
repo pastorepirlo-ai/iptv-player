@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import 'backup.dart' show kPerSourceKeys;
 import 'library_prefs.dart';
 import 'migrations.dart';
 import 'secret_store.dart';
@@ -347,6 +348,35 @@ class Storage {
     );
   }
 
+  /// Izlendi olarak isaretlenen film/bolum anahtarlari (kaynak basina, en yeni
+  /// sonda). Anahtar oynatma adresidir; favorilerdeki gibi maskelenerek yazilir.
+  Set<String> loadWatched(String sourceId) {
+    final m = _m(sourceId);
+    return {
+      for (final raw in _p.getStringList('wat_$sourceId') ?? const <String>[])
+        m.unmask(raw),
+    };
+  }
+
+  Future<void> saveWatched(String sourceId, Iterable<String> keys) {
+    final m = _m(sourceId);
+    return _p.setStringList('wat_$sourceId', [for (final k in keys) m.mask(k)]);
+  }
+
+  /// Yedek icin: kaynagin kayitli listeleri (depoda zaten maskeli halde).
+  Map<String, List<String>> exportPerSource(String sourceId) => {
+        for (final k in kPerSourceKeys)
+          k: List<String>.of(_p.getStringList('${k}_$sourceId') ?? const <String>[]),
+      };
+
+  /// Yedekten geri yukleme: verilen listelerin uzerine yazar (bos olanlara dokunmaz).
+  Future<void> importPerSource(String sourceId, Map<String, List<String>> lists) async {
+    for (final e in lists.entries) {
+      if (!kPerSourceKeys.contains(e.key) || e.value.isEmpty) continue;
+      await _p.setStringList('${e.key}_$sourceId', e.value);
+    }
+  }
+
   /// Gizlenen kategori anahtarlari (yalnizca tur, ulke ve grup adi).
   Set<String> loadHidden(String sourceId) =>
       (_p.getStringList('hid_$sourceId') ?? const <String>[]).toSet();
@@ -460,6 +490,7 @@ class Storage {
     await _p.remove('rec_$id');
     await _p.remove('prog_$id');
     await _p.remove('hid_$id');
+    await _p.remove('wat_$id');
   }
 
   /// Secilen M3U dosyasini uygulamanin kendi klasorune kopyalar

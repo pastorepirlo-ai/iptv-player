@@ -118,6 +118,33 @@ class _SeriesPageState extends State<SeriesPage> {
                   onChanged: (v) => setState(() => _season = v),
                 ),
               ),
+              Consumer<AppState>(
+                builder: (context, app, _) {
+                  final done = list.where((e) => app.isWatchedKey(e.url)).length;
+                  final allDone = done == list.length;
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$done/${list.length} bölüm izlendi',
+                            style: const TextStyle(
+                                fontSize: 12, color: Colors.white54),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => app.setWatchedKeys(
+                              [for (final e in list) e.url], !allDone),
+                          child: Text(allDone
+                              ? 'İzlendi işaretini kaldır'
+                              : 'Sezonu izlendi işaretle'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               Expanded(
                 child: ListView.builder(
                   itemCount: list.length,
@@ -127,8 +154,16 @@ class _SeriesPageState extends State<SeriesPage> {
                         .where((s) => s != null && s.isNotEmpty)
                         .join(' · ');
                     final hasPlot = e.plot != null && e.plot!.isNotEmpty;
-                    return ListTile(
-                      leading: CircleAvatar(child: Text('${e.number}')),
+                    return Selector<AppState, bool>(
+                      selector: (_, a) => a.isWatchedKey(e.url),
+                      builder: (context, watched, _) => ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor:
+                            watched ? Colors.green.shade700 : null,
+                        child: watched
+                            ? const Icon(Icons.check, size: 20)
+                            : Text('${e.number}'),
+                      ),
                       title: Text(e.title,
                           maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: sub.isEmpty
@@ -144,6 +179,18 @@ class _SeriesPageState extends State<SeriesPage> {
                               onPressed: () =>
                                   showPlotDialog(context, e.title, e.plot!),
                             ),
+                          IconButton(
+                            tooltip: watched
+                                ? 'İzlendi işaretini kaldır'
+                                : 'İzlendi olarak işaretle',
+                            icon: Icon(watched
+                                ? Icons.check_circle
+                                : Icons.check_circle_outline),
+                            color: watched ? Colors.greenAccent : null,
+                            onPressed: () => context
+                                .read<AppState>()
+                                .setWatchedKeys([e.url], !watched),
+                          ),
                           const Icon(Icons.play_arrow),
                         ],
                       ),
@@ -163,6 +210,7 @@ class _SeriesPageState extends State<SeriesPage> {
                           ),
                         );
                       },
+                    ),
                     );
                   },
                 ),

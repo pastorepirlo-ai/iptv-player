@@ -1,7 +1,10 @@
 /// Uygulama surumu. pubspec.yaml'daki `version: X.Y.Z+N` ile ayni olmali
 /// (test/migrations_test.dart bunu kontrol eder).
-const String kAppVersion = '0.2.4';
-const int kAppBuild = 6;
+/// Uygulamanin gorunen adi (pencere basligi, Android'de simge alti).
+const String kAppName = 'Dilmurod iptv';
+
+const String kAppVersion = '0.3.0';
+const int kAppBuild = 7;
 
 /// Iki surum metnini karsilastirir: a < b ise negatif, esitse 0, a > b ise pozitif.
 /// `v` oneki ve `+derleme` eki yok sayilir; eksik parcalar 0 kabul edilir

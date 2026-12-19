@@ -8,6 +8,22 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.0', '2026-12-20', [
+    'Uygulamanın adı "Dilmurod iptv" oldu.',
+    'Canlı yayın koparsa kendiliğinden yeniden bağlanır (deneme sayısı ve bekleme Ayarlar → Oynatıcı\'dan). '
+        'Oynatıcıdaki ⋮ menüsünden yayını elle de yenileyebilirsin.',
+    'Yayın arabelleği (Standart / Orta / Büyük / Düşük gecikme), canlı yayın biçimi (Otomatik / TS / HLS), '
+        'özel User-Agent, yazılım çözücü ve görüntü şeridi giderme (deinterlace) ayarları.',
+    'Oynatıcıda ⋮ menüsü: film ve dizide oynatma hızı (0.5x–2x) ve yayın bilgisi (görüntü, ses, '
+        'çözücü, atlanan kare, tampon).',
+    'EPG saat kaydırma: program saatleri kayıksa ±12 saate kadar düzeltilir (Ayarlar → Genel).',
+    'Varsayılan ses ve altyazı dili (Ayarlar → Genel). Altyazı dili seçilirse eşleşen altyazı otomatik açılır.',
+    'Yedek: ayarlar, favoriler, kaldığın yerler, gizli kategoriler ve izlendi işaretleri panoya '
+        'kopyalanır, başka cihazda aynı adlı listeye geri yüklenir. Adres, kullanıcı adı, şifre '
+        've TMDb anahtarı yedeğe girmez.',
+    'İzlendi işareti: dizide bölümün yanındaki onay simgesi ve "Sezonu izlendi işaretle"; filmde afişe '
+        'uzun basma. Sonuna kadar izlenen film ve bölüm kendiliğinden işaretlenir.',
+  ]),
   ChangelogEntry('0.2.4', '2026-12-20', [
     'Yarım bırakılmış film ya da bölüm açılırken "Devam et / Baştan başla" sorulur.',
     'TMDb desteği: sağlayıcı konu bilgisi vermezse film ve dizinin konusu, türü, oyuncuları '

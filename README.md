@@ -1,4 +1,4 @@
-# IPTV Oynatıcı
+# Dilmurod iptv
 
 Kişisel kullanım için Android ve Windows IPTV oynatıcısı (Flutter + libmpv).
 Uygulama yalnızca bir oynatıcıdır; içerik ve abonelik sana aittir.

@@ -1,3 +1,4 @@
+import '../version.dart';
 import 'app_settings.dart';
 
 /// Bir oynatma hatasi kaydi. Mesaj kaydedilmeden once adres ve sifreden arindirilir.
@@ -48,7 +49,7 @@ String buildDiagnosticReport({
   int maxErrors = 20,
 }) {
   final b = StringBuffer()
-    ..writeln('IPTV Oynatıcı tanılama raporu')
+    ..writeln('$kAppName tanılama raporu')
     ..writeln('Sürüm: $version (derleme $build)')
     ..writeln('Platform: $platform')
     ..writeln('Sistem: ${_short(scrubUrls(osVersion), 120)}')
@@ -56,7 +57,12 @@ String buildDiagnosticReport({
         '${sourceTypes.isEmpty ? '' : ' (${sourceTypes.join(', ')})'}')
     ..writeln('Ayarlar: sonraki bölümü otomatik oynat=${settings.autoPlayNext}, '
         'atlama=${settings.skipSeconds} sn, başlangıç bölümü=${settings.startSection.name}, '
-        'açılış listesi=${settings.defaultSourceId == null ? 'yok' : 'var'}');
+        'açılış listesi=${settings.defaultSourceId == null ? 'yok' : 'var'}, '
+        'yeniden bağlanma=${settings.autoReconnect ? '${settings.reconnectTries}x/${settings.reconnectDelaySec} sn' : 'kapalı'}, '
+        'tampon=${settings.bufferProfile.name}, canlı biçim=${settings.liveFormat.name}, '
+        'EPG kaydırma=${settings.epgShiftHours} sa, '
+        'yazılım çözücü=${settings.softwareDecode}, deinterlace=${settings.deinterlace}, '
+        'özel User-Agent=${settings.userAgent == null ? 'yok' : 'var'}');
 
   final recent = errors.reversed.take(maxErrors).toList();
   b.writeln('Son oynatma hataları (${recent.length}):');
