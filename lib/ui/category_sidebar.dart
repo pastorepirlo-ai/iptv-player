@@ -29,6 +29,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
     required bool selected,
     required VoidCallback onTap,
     double indent = 0,
+    Widget? trailingAction,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
@@ -40,10 +41,11 @@ class _CategorySidebarState extends State<CategorySidebar> {
       leading: icon == null ? null : Icon(icon, size: 20),
       horizontalTitleGap: 8,
       title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: count == null
-          ? null
-          : Text('$count',
-              style: const TextStyle(color: Colors.white54, fontSize: 12)),
+      trailing: trailingAction ??
+          (count == null
+              ? null
+              : Text('$count',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12))),
       onTap: onTap,
     );
   }
@@ -150,6 +152,23 @@ class _CategorySidebarState extends State<CategorySidebar> {
                 count: app.favoriteCount,
                 selected: app.country == kFav,
                 onTap: () => _pick(app, kFav),
+              ),
+              _row(
+                context: context,
+                icon: Icons.history,
+                label: 'Son izlenenler',
+                count: app.recentCount,
+                selected: app.country == kRecent,
+                onTap: () => _pick(app, kRecent),
+                trailingAction: app.recentCount == 0
+                    ? null
+                    : IconButton(
+                        tooltip: 'Geçmişi temizle',
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: app.clearRecents,
+                      ),
               ),
               const Divider(height: 16),
               if (nodes.isEmpty)

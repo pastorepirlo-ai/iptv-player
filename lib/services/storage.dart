@@ -70,6 +70,23 @@ class Storage {
         [for (final c in items) jsonEncode(c.toJson())],
       );
 
+  /// Son izlenenler (kaynak basina).
+  List<Channel> loadRecents(String sourceId) {
+    final out = <Channel>[];
+    for (final raw in _p.getStringList('rec_$sourceId') ?? const <String>[]) {
+      try {
+        out.add(Channel.fromJson(jsonDecode(raw) as Map<String, dynamic>));
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> saveRecents(String sourceId, List<Channel> items) =>
+      _p.setStringList(
+        'rec_$sourceId',
+        [for (final c in items) jsonEncode(c.toJson())],
+      );
+
   String? get activeSourceId => _p.getString('activeSource');
 
   Future<void> setActiveSourceId(String? id) async {
@@ -146,6 +163,7 @@ class Storage {
       final f = await _cacheFile(id);
       if (await f.exists()) await f.delete();
       await _p.remove('fav_$id');
+      await _p.remove('rec_$id');
       final dir = await _dir();
       final m3u = File('${dir.path}${Platform.pathSeparator}m3u_$id.m3u');
       if (await m3u.exists()) await m3u.delete();

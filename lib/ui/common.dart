@@ -5,6 +5,50 @@ import '../models.dart';
 import '../state/app_state.dart';
 import 'category_sidebar.dart';
 
+const trMonthsLong = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+const trMonthsShort = [
+  'Oca',
+  'Şub',
+  'Mar',
+  'Nis',
+  'May',
+  'Haz',
+  'Tem',
+  'Ağu',
+  'Eyl',
+  'Eki',
+  'Kas',
+  'Ara',
+];
+
+const trDays = [
+  'Pazartesi',
+  'Salı',
+  'Çarşamba',
+  'Perşembe',
+  'Cuma',
+  'Cumartesi',
+  'Pazar',
+];
+
+/// "19 Ara Cumartesi"
+String dateLabel(DateTime l) =>
+    '${l.day} ${trMonthsShort[l.month - 1]} ${trDays[l.weekday - 1]}';
+
 /// Afis / logo. Yuklenemezse bos bir kutu gosterir.
 class NetImage extends StatelessWidget {
   const NetImage(

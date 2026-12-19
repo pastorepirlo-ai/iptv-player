@@ -18,6 +18,7 @@ import '../services/xtream_api.dart';
 
 const String kAll = '__all__';
 const String kFav = '__fav__';
+const String kRecent = '__recent__';
 
 /// Kategori satiri. [count] null ise henuz yuklenmedigi icin bilinmiyor.
 class CountEntry {
@@ -73,6 +74,7 @@ class AppState extends ChangeNotifier {
   int sectionCount = 0;
 
   Map<String, Channel> favorites = {};
+  List<Channel> recents = [];
 
   Channel? current;
   List<Channel> _queue = [];
@@ -138,6 +140,7 @@ class AppState extends ChangeNotifier {
     active = sources.where((s) => s.id == id).firstOrNull ??
         (sources.isNotEmpty ? sources.first : null);
     favorites = active == null ? {} : _storage.loadFavorites(active!.id);
+    recents = active == null ? [] : _storage.loadRecents(active!.id);
     ready = true;
     notifyListeners();
 
@@ -271,6 +274,7 @@ class AppState extends ChangeNotifier {
       epg = {};
       error = null;
       favorites = _storage.loadFavorites(s.id);
+      recents = _storage.loadRecents(s.id);
       section = ContentType.live;
       country = kAll;
       category = kAll;
@@ -332,6 +336,7 @@ class AppState extends ChangeNotifier {
     category = kAll;
     query = '';
     favorites = active == null ? {} : _storage.loadFavorites(active!.id);
+    recents = active == null ? [] : _storage.loadRecents(active!.id);
     notifyListeners();
   }
 
@@ -425,6 +430,7 @@ class AppState extends ChangeNotifier {
 
     if (country != kAll &&
         country != kFav &&
+        country != kRecent &&
         !tree.any((n) => n.name == country)) {
       country = kAll;
       category = kAll;
@@ -434,7 +440,7 @@ class AppState extends ChangeNotifier {
       country = tree.first.name;
       category = tree.first.cats.isEmpty ? kAll : tree.first.cats.first.name;
     }
-    if (country != kFav && country != kAll) {
+    if (country != kFav && country != kAll && country != kRecent) {
       final node = tree.firstWhere((n) => n.name == country);
       if (category != kAll && !node.cats.any((e) => e.name == category)) {
         category = kAll;
@@ -444,6 +450,8 @@ class AppState extends ChangeNotifier {
     Iterable<Channel> it;
     if (country == kFav) {
       it = favorites.values.where((c) => c.type == section);
+    } else if (country == kRecent) {
+      it = recents.where((c) => c.type == section);
     } else {
       it = inSection;
       if (country != kAll) it = it.where((c) => c.country == country);
@@ -476,7 +484,12 @@ class AppState extends ChangeNotifier {
 
   /// Film/dizi kategorisi secilince icerigini sunucudan alir.
   Future<void> _ensureLoaded() async {
-    if (!lazySection || country == kFav || country == kAll) return;
+    if (!lazySection ||
+        country == kFav ||
+        country == kRecent ||
+        country == kAll) {
+      return;
+    }
     final type = section;
     final targets = (_lazyCats[type] ?? const <LazyCat>[])
         .where((c) =>
@@ -572,6 +585,7 @@ class AppState extends ChangeNotifier {
       ContentType.series => 'diziler',
     };
     if (country == kFav) return 'Favori $what';
+    if (country == kRecent) return 'Son izlenen $what';
     if (country == kAll) return 'Tüm $what';
     if (category == kAll) return country;
     return '$country · $category';
@@ -579,6 +593,7 @@ class AppState extends ChangeNotifier {
 
   String get emptyMessage {
     if (country == kFav) return 'Henüz favori yok';
+    if (country == kRecent) return 'Henüz izlediğin bir şey yok';
     if (lazySection && query.trim().isEmpty && !catLoading) {
       return 'Bu kategoride içerik yok';
     }
@@ -599,6 +614,40 @@ class AppState extends ChangeNotifier {
 
   int get favoriteCount =>
       favorites.values.where((c) => c.type == section).length;
+
+  int get recentCount => recents.where((c) => c.type == section).length;
+
+  void _touchRecent(Channel c) {
+    if (c.type == ContentType.series) return;
+    recents.removeWhere((r) => r.key == c.key);
+    recents.insert(0, c);
+    if (recents.length > 50) recents = recents.sublist(0, 50);
+    final id = active?.id;
+    if (id != null) unawaited(_storage.saveRecents(id, recents));
+    if (country == kRecent) _applyFilter();
+  }
+
+  Future<void> clearRecents() async {
+    recents.removeWhere((c) => c.type == section);
+    _applyFilter();
+    notifyListeners();
+    final id = active?.id;
+    if (id != null) await _storage.saveRecents(id, recents);
+  }
+
+  /// Yuklenmis tum iceriklerde ada gore arama (kuresel arama).
+  List<Channel> searchAll(String q, {int limit = 120}) {
+    final s = q.trim().toLowerCase();
+    if (s.isEmpty) return const [];
+    final out = <Channel>[];
+    for (final c in channels) {
+      if (c.name.toLowerCase().contains(s)) {
+        out.add(c);
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
 
   Future<void> toggleFavorite(Channel c) async {
     if (favorites.remove(c.key) == null) favorites[c.key] = c;
@@ -633,6 +682,8 @@ class AppState extends ChangeNotifier {
       _epgLoading = false;
     }
   }
+
+  List<Programme> programmesFor(Channel c) => _programmes(c) ?? const [];
 
   List<Programme>? _programmes(Channel c) {
     final id = c.tvgId;
@@ -703,6 +754,7 @@ class AppState extends ChangeNotifier {
     current = c;
     playerError = null;
     _triedAlt = alt;
+    if (!alt) _touchRecent(c);
     notifyListeners();
     final url = (alt && c.altUrl != null) ? c.altUrl! : c.url;
     final headers = <String, String>{

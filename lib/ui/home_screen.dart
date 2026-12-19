@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,7 +8,8 @@ import '../state/app_state.dart';
 import 'category_sidebar.dart';
 import 'channel_panel.dart';
 import 'common.dart';
-import 'info_panel.dart';
+import 'global_search.dart';
+import 'live_workspace.dart';
 import 'player_view.dart';
 import 'poster_grid.dart';
 import 'sources_page.dart';
@@ -80,21 +83,21 @@ class HomeScreen extends StatelessWidget {
     return AppBar(
       toolbarHeight: 60,
       leadingWidth: 240,
-      leading: Padding(
-        padding: const EdgeInsets.only(left: 16),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            app.active?.name ?? 'IPTV Oynatıcı',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-        ),
+      leading: const Padding(
+        padding: EdgeInsets.only(left: 16),
+        child: Align(alignment: Alignment.centerLeft, child: _Clock()),
       ),
       centerTitle: true,
       title: const SectionTabs(),
-      actions: _actions(context, app),
+      actions: [
+        const _PlaylistMenu(),
+        IconButton(
+          tooltip: 'Küresel arama',
+          icon: const Icon(Icons.search),
+          onPressed: () => showGlobalSearch(context),
+        ),
+        ..._actions(context, app),
+      ],
     );
   }
 
@@ -142,6 +145,9 @@ class HomeScreen extends StatelessWidget {
     bool fixedSidebar,
     bool sideBySide,
   ) {
+    // Genis ekran: oynatici + bilgi paneli + yayin akisi tablosu.
+    if (sideBySide && fixedSidebar) return const LiveWorkspace();
+
     final list = Column(
       children: [
         Padding(
@@ -169,7 +175,7 @@ class HomeScreen extends StatelessWidget {
         children: [
           SizedBox(width: w, child: list),
           const VerticalDivider(width: 1),
-          Expanded(child: _PlayerArea(withInfo: fixedSidebar)),
+          const Expanded(child: _PlayerArea()),
         ],
       );
     }
@@ -228,30 +234,15 @@ class HomeScreen extends StatelessWidget {
 
 /// Canli TV: oynatici + (genis ekranda) kanal bilgisi ve yayin akisi.
 class _PlayerArea extends StatelessWidget {
-  const _PlayerArea({required this.withInfo});
-
-  final bool withInfo;
+  const _PlayerArea();
 
   @override
   Widget build(BuildContext context) {
     final hasCurrent =
         context.select<AppState, bool>((a) => a.current != null);
     if (!hasCurrent) return const _PickChannel();
-    if (!withInfo) {
-      return const Center(
-        child: AspectRatio(aspectRatio: 16 / 9, child: PlayerView()),
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, c) {
-        final h = (c.maxWidth * 9 / 16).clamp(0.0, c.maxHeight * 0.64).toDouble();
-        return Column(
-          children: [
-            SizedBox(height: h, width: double.infinity, child: const PlayerView()),
-            const Expanded(child: LiveInfoPanel()),
-          ],
-        );
-      },
+    return const Center(
+      child: AspectRatio(aspectRatio: 16 / 9, child: PlayerView()),
     );
   }
 }
@@ -308,6 +299,126 @@ class _Welcome extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sol ustte saat ve tarih.
+class _Clock extends StatefulWidget {
+  const _Clock();
+
+  @override
+  State<_Clock> createState() => _ClockState();
+}
+
+class _ClockState extends State<_Clock> {
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = DateTime.now();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}',
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        Text(
+          '${n.day} ${trMonthsLong[n.month - 1]}',
+          style: const TextStyle(fontSize: 11, color: Colors.white54),
+        ),
+      ],
+    );
+  }
+}
+
+/// Sag ustte calma listesi secici.
+class _PlaylistMenu extends StatelessWidget {
+  const _PlaylistMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final a = app.active;
+    final kind = a == null
+        ? ''
+        : (a.type == SourceType.xtream ? 'Xtream Codes' : 'M3U');
+    return PopupMenuButton<String>(
+      tooltip: 'Çalma listesi',
+      onSelected: (id) {
+        if (id == '__manage__') {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SourcesPage()),
+          );
+          return;
+        }
+        final s = app.sources.where((x) => x.id == id).firstOrNull;
+        if (s != null) app.selectSource(s);
+      },
+      itemBuilder: (context) => [
+        for (final s in app.sources)
+          PopupMenuItem(
+            value: s.id,
+            child: Row(
+              children: [
+                Icon(
+                  s.id == a?.id ? Icons.check_circle : Icons.circle_outlined,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: '__manage__', child: Text('Kaynakları yönet…')),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.menu, size: 18),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Text(
+                    a?.name ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Text(kind,
+                    style:
+                        const TextStyle(fontSize: 10, color: Colors.white54)),
+              ],
+            ),
+            const Icon(Icons.expand_more, size: 18),
+          ],
         ),
       ),
     );

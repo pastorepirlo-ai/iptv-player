@@ -4,8 +4,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import 'common.dart';
-import 'series_page.dart';
-import 'watch_page.dart';
+import 'open_item.dart';
 
 /// Film ve diziler icin afis izgarasi.
 class PosterGrid extends StatelessWidget {
@@ -61,20 +60,6 @@ class _PosterCard extends StatelessWidget {
 
   final Channel item;
 
-  void _open(BuildContext context) {
-    final app = context.read<AppState>();
-    if (item.type == ContentType.series) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => SeriesPage(series: item)),
-      );
-    } else {
-      app.play(item);
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const WatchPage()),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final fav = context.select<AppState, bool>((a) => a.isFavorite(item));
@@ -84,7 +69,7 @@ class _PosterCard extends StatelessWidget {
         .join(' · ');
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: () => _open(context),
+      onTap: () => openItem(context, item),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
