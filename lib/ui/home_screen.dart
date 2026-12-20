@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/remote_keys.dart';
 import '../state/app_state.dart';
 import '../version.dart';
 import 'category_sidebar.dart';
@@ -23,10 +24,19 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final back = backStepFor(
+      menuOpen: app.remoteMenuOpen,
+      fullscreen: app.fullscreen,
+    );
     return PopScope(
-      canPop: !app.fullscreen,
+      canPop: back == BackStep.leave,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) app.setFullscreen(false);
+        if (didPop) return;
+        if (back == BackStep.closeMenu) {
+          app.setRemoteMenu(false);
+        } else {
+          app.setFullscreen(false);
+        }
       },
       child: _body(context, app),
     );

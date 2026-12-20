@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../services/item_info.dart';
+import '../services/remote_keys.dart';
 import '../state/app_state.dart';
 import 'item_details.dart';
 import 'player_view.dart';
@@ -35,11 +36,17 @@ class WatchPage extends StatelessWidget {
     final app = context.watch<AppState>();
     final ch = app.current;
 
+    final back = backStepFor(
+      menuOpen: app.remoteMenuOpen,
+      fullscreen: app.fullscreen,
+    );
     return PopScope(
-      canPop: !app.fullscreen,
+      canPop: back == BackStep.leave,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
           app.stopPlayback();
+        } else if (back == BackStep.closeMenu) {
+          app.setRemoteMenu(false);
         } else {
           app.setFullscreen(false);
         }

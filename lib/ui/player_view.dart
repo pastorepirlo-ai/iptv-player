@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../services/fullscreen_back.dart';
+import '../services/remote_keys.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
 import 'play_more_sheet.dart';
@@ -26,25 +28,58 @@ class _PlayerViewState extends State<PlayerView> {
   bool _showUi = true;
   Timer? _timer;
   final FocusNode _focus = FocusNode();
+  final FocusNode _playFocus = FocusNode(debugLabel: 'oynat');
+  late final AppState _app;
+
+  /// Kumanda menusunu bu oynatici acti (secili ogeleri kumandayla gezmek icin).
+  bool _ownsMenu = false;
+
+  /// Yalnizca Android'de (TV kumandasi); Windows ve telefon davranisi degismez.
+  bool get _tv => Platform.isAndroid;
+  bool get _menu => _ownsMenu && _app.remoteMenuOpen;
 
   @override
   void initState() {
     super.initState();
+    _app = context.read<AppState>();
+    FocusManager.instance.addHighlightModeListener(_onHighlight);
     _arm();
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_onHighlight);
     _timer?.cancel();
+    if (_ownsMenu) {
+      final app = _app;
+      scheduleMicrotask(() => app.setRemoteMenu(false));
+    }
     _focus.dispose();
+    _playFocus.dispose();
     super.dispose();
+  }
+
+  void _onHighlight(FocusHighlightMode mode) {
+    if (mounted) setState(() {});
   }
 
   void _arm() {
     _timer?.cancel();
-    _timer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _showUi = false);
-    });
+    _timer = Timer(overlayHideAfter(menuOpen: _menu), _onHideTimer);
+  }
+
+  void _onHideTimer() {
+    if (!mounted) return;
+    if (_menu) {
+      // Ses / altyazi / ayar penceresi aciksa menu acik kalir.
+      if (ModalRoute.of(context)?.isCurrent == false) {
+        _arm();
+        return;
+      }
+      _closeMenu();
+      return;
+    }
+    setState(() => _showUi = false);
   }
 
   void _poke() {
@@ -52,38 +87,156 @@ class _PlayerViewState extends State<PlayerView> {
     _arm();
   }
 
+  void _openMenu() {
+    _ownsMenu = true;
+    _app.setRemoteMenu(true);
+    setState(() => _showUi = true);
+    _arm();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _menu) _playFocus.requestFocus();
+    });
+  }
+
+  void _closeMenu() {
+    _ownsMenu = false;
+    _app.setRemoteMenu(false);
+    _focus.requestFocus();
+    _timer?.cancel();
+    setState(() => _showUi = false);
+  }
+
+  void _onFocusChange(bool has) {
+    if (!mounted) return;
+    setState(() {});
+    if (has || !_menu) return;
+    // Bir pencere (ses / altyazi / ayar) acildiysa odak geri gelecek.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    // Odak oynaticidan cikti (kumandayla listeye gidildi): menuyu kapat.
+    _ownsMenu = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _app.setRemoteMenu(false);
+      setState(() => _showUi = false);
+    });
+  }
+
+  void _remote(RemoteAction a, AppState app) {
+    final live = app.current?.type == ContentType.live;
+    final skip = Duration(seconds: app.settings.skipSeconds);
+    final rewind = live && app.settings.liveRewindMin > 0;
+    switch (a) {
+      case RemoteAction.none:
+        break;
+      case RemoteAction.openMenu:
+        _openMenu();
+      case RemoteAction.togglePlay:
+        unawaited(app.player.playOrPause());
+        _poke();
+      case RemoteAction.play:
+        unawaited(app.player.play());
+        _poke();
+      case RemoteAction.pause:
+        unawaited(app.player.pause());
+        _poke();
+      case RemoteAction.seekForward:
+        unawaited(rewind
+            ? app.seekLive(const Duration(seconds: 15))
+            : app.seekBy(skip));
+        _poke();
+      case RemoteAction.seekBack:
+        unawaited(rewind
+            ? app.seekLive(const Duration(seconds: -15))
+            : app.seekBy(-skip));
+        _poke();
+      case RemoteAction.zapNext:
+        app.zap(1);
+        _poke();
+      case RemoteAction.zapPrev:
+        app.zap(-1);
+        _poke();
+    }
+  }
+
+  /// Sol/Sag oku: TV'de gomulu canli oynaticida listeye gecmek icin odagi tasir,
+  /// aksi halde (tam ekran, film/dizi, Windows) ileri/geri sarar.
+  void _horizontal(AppState app, TraversalDirection dir, int sign) {
+    final live = app.current?.type == ContentType.live;
+    if (horizontalArrowsMoveFocus(
+        tv: _tv, fullscreen: app.fullscreen, live: live)) {
+      _focus.focusInDirection(dir);
+    } else {
+      app.seekBy(Duration(seconds: sign * app.settings.skipSeconds));
+    }
+  }
+
+  bool _ring(AppState app) =>
+      _tv &&
+      !app.fullscreen &&
+      _focus.hasPrimaryFocus &&
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final ch = app.current;
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
+    // Menu aciksa oklar ve Space odaktaki dugmeye (gezinme / calistirma) kalir.
+    final menu = _menu;
+    if (_ownsMenu && !app.remoteMenuOpen) {
+      // Menu disaridan (Geri tusu) kapandi.
+      _ownsMenu = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _focus.requestFocus();
+        setState(() => _showUi = false);
+      });
+    }
+    final bindings = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.keyF): () =>
+          app.setFullscreen(!app.fullscreen),
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          app.setFullscreen(false),
+      const SingleActivator(LogicalKeyboardKey.keyM): () => app.toggleMute(),
+      const SingleActivator(LogicalKeyboardKey.keyA): () => app.cycleScale(),
+      if (!menu) ...{
         const SingleActivator(LogicalKeyboardKey.space): () =>
             app.player.playOrPause(),
-        const SingleActivator(LogicalKeyboardKey.keyF): () =>
-            app.setFullscreen(!app.fullscreen),
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            app.setFullscreen(false),
-        const SingleActivator(LogicalKeyboardKey.keyM): () => app.toggleMute(),
-        const SingleActivator(LogicalKeyboardKey.keyA): () => app.cycleScale(),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => app.zap(-1),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => app.zap(1),
         const SingleActivator(LogicalKeyboardKey.pageUp): () => app.zap(-1),
         const SingleActivator(LogicalKeyboardKey.pageDown): () => app.zap(1),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            app.seekBy(Duration(seconds: -app.settings.skipSeconds)),
+            _horizontal(app, TraversalDirection.left, -1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            app.seekBy(Duration(seconds: app.settings.skipSeconds)),
+            _horizontal(app, TraversalDirection.right, 1),
       },
+      if (_tv)
+        for (final k in kRemoteKeys)
+          if (remoteActionFor(k, menuOpen: menu) != RemoteAction.none)
+            SingleActivator(k): () =>
+                _remote(remoteActionFor(k, menuOpen: menu), app),
+    };
+
+    return CallbackShortcuts(
+      bindings: bindings,
       child: Focus(
         focusNode: _focus,
         autofocus: true,
+        onFocusChange: _onFocusChange,
+        onKeyEvent: (node, event) {
+          // Menude kumanda tusuna her basista kapanma suresi yeniden baslar.
+          if (_menu && event is! KeyUpEvent) _arm();
+          return KeyEventResult.ignored;
+        },
         child: MouseRegion(
           onHover: (_) => _poke(),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {
+              if (_menu) {
+                _closeMenu();
+                return;
+              }
               _focus.requestFocus();
               if (_showUi) {
                 setState(() => _showUi = false);
@@ -191,9 +344,22 @@ class _PlayerViewState extends State<PlayerView> {
                     duration: const Duration(milliseconds: 200),
                     child: IgnorePointer(
                       ignoring: !_showUi,
-                      child: _Overlay(app: app, channel: ch),
+                      // TV'de katman gorunmezken dugmeler odak almasin.
+                      child: ExcludeFocus(
+                        excluding: _tv && !menu,
+                        child: _Overlay(
+                            app: app, channel: ch, playFocus: _playFocus),
+                      ),
                     ),
                   ),
+                  if (_ring(app))
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.white70, width: 3),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -205,10 +371,17 @@ class _PlayerViewState extends State<PlayerView> {
 }
 
 class _Overlay extends StatelessWidget {
-  const _Overlay({required this.app, required this.channel});
+  const _Overlay({
+    required this.app,
+    required this.channel,
+    required this.playFocus,
+  });
 
   final AppState app;
   final Channel? channel;
+
+  /// Kumanda menusu acilinca ilk odak burada (oynat / duraklat).
+  final FocusNode playFocus;
 
   /// Tam ekranda Geri oku: tam ekrandan cikar; film/dizi bolumunde ayrica
   /// izleme sayfasindan geri doner (izleme sayfasinin kendi geri islemi
@@ -224,8 +397,10 @@ class _Overlay extends StatelessWidget {
     }
   }
 
-  Widget _btn(IconData icon, String tip, VoidCallback onTap, {double size = 32}) {
+  Widget _btn(IconData icon, String tip, VoidCallback onTap,
+      {double size = 32, FocusNode? focusNode}) {
     return IconButton(
+      focusNode: focusNode,
       color: Colors.white,
       iconSize: size,
       tooltip: tip,
@@ -355,6 +530,7 @@ class _Overlay extends StatelessWidget {
                         'Oynat / duraklat',
                         () => app.player.playOrPause(),
                         size: 52,
+                        focusNode: playFocus,
                       ),
                     ),
                     if (live && app.settings.liveRewindMin > 0)

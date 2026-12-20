@@ -245,3 +245,34 @@ bool shouldRefreshOnResume({
   required bool playing,
 }) =>
     android && playing && away >= kResumeRefreshAfter;
+
+/// Arka plandan donuste yapilacak is.
+enum ResumeAction {
+  /// Hicbir sey (kullanici zaten duraklatmisti ya da Android degil).
+  none,
+
+  /// Kaldigi yerden surdur.
+  play,
+
+  /// Uzun ara (yalnizca canli yayin): yayini bastan ac, bayat tampon yerine
+  /// canliya don.
+  reload,
+}
+
+/// Arka plandan donuste ne yapilacagi. Android'de video bileseni arka plana
+/// girince oynatmayi kendisi duraklatir ve donuste surdurmez; bu yuzden karar,
+/// uygulama arka plana gitmeden ONCE oynatilip oynatilmadigina ([wasPlaying])
+/// gore verilir, donustaki anlik duruma gore degil. Film ve dizi bolumu her
+/// zaman kaldigi yerden surer; yalnizca canli yayin uzun aradan sonra yenilenir.
+ResumeAction resumeActionFor({
+  required Duration away,
+  required bool android,
+  required bool wasPlaying,
+  required bool live,
+}) {
+  if (!android || !wasPlaying) return ResumeAction.none;
+  if (!live) return ResumeAction.play;
+  return shouldRefreshOnResume(away: away, android: android, playing: wasPlaying)
+      ? ResumeAction.reload
+      : ResumeAction.play;
+}

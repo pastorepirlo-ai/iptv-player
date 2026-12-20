@@ -57,13 +57,13 @@ jobs:
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
 
+      # Hata ve uyari derlemeyi durdurur; yalnizca "info" duzeyindeki oneriler durdurmaz.
       - name: Analiz
-        run: flutter analyze
-        continue-on-error: true
+        run: flutter analyze --no-fatal-infos
 
+      # Basarisiz bir test derlemeyi ve Release'i durdurur.
       - name: Test
         run: flutter test
-        continue-on-error: true
 
       - name: APK derle
         env:
@@ -102,6 +102,11 @@ jobs:
         run: Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
 
       - run: flutter pub get
+
+      # Windows'a ozgu dosya yolu ve guncelleme kodu da gercek Windows'ta sinanir.
+      - name: Test
+        run: flutter test
+
       - run: flutter build windows --release
 
       - name: Zip olustur

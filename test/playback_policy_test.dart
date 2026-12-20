@@ -280,6 +280,49 @@ void main() {
     });
   });
 
+  group('resumeActionFor (arka plandan donus)', () {
+    ResumeAction act(int sec,
+            {bool android = true, bool was = true, bool live = true}) =>
+        resumeActionFor(
+          away: Duration(seconds: sec),
+          android: android,
+          wasPlaying: was,
+          live: live,
+        );
+
+    test('canli, oynatiliyordu, kisa ara: kaldigi yerden surdur', () {
+      expect(act(3), ResumeAction.play);
+      expect(act(14), ResumeAction.play);
+    });
+
+    test('canli, oynatiliyordu, 15 sn ve uzeri: yayini yenile', () {
+      expect(act(15), ResumeAction.reload);
+      expect(act(600), ResumeAction.reload);
+    });
+
+    test('film / dizi: ne kadar surerse sursun yenilenmez, kaldigi yerden surer', () {
+      expect(act(3, live: false), ResumeAction.play);
+      expect(act(600, live: false), ResumeAction.play);
+    });
+
+    test('kullanici zaten duraklatmisti: dokunma', () {
+      expect(act(3, was: false), ResumeAction.none);
+      expect(act(600, was: false), ResumeAction.none);
+      expect(act(600, was: false, live: false), ResumeAction.none);
+    });
+
+    test('Android disinda hicbir sey yapilmaz', () {
+      expect(act(3, android: false), ResumeAction.none);
+      expect(act(600, android: false), ResumeAction.none);
+      expect(act(600, android: false, live: false), ResumeAction.none);
+    });
+
+    test('esik sabiti ile uyumlu', () {
+      expect(act(kResumeRefreshAfter.inSeconds), ResumeAction.reload);
+      expect(act(kResumeRefreshAfter.inSeconds - 1), ResumeAction.play);
+    });
+  });
+
   group('modeLine', () {
     test('otomatik kademe ve cozucu yedegi gorunur', () {
       expect(modeLine(PlayMode.auto, level: 1, hwdecNow: 'auto-safe', hwLevel: 0),

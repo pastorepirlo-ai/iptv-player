@@ -7,10 +7,13 @@
 - minSdk en az 24 (flutter_secure_storage icin)
 - REQUEST_INSTALL_PACKAGES: ilk ici guncelleme APK'sini sistem kurucusuna
   verebilmek icin (kurulumu her zaman kullanici onaylar)
+- Android TV: leanback baslatici kategorisi, dokunmatik ekran zorunlu degil,
+  TV ana ekrani afisi (tool/tv_banner.png). Telefon ve tablet ayni kalir.
 """
 import os
 import pathlib
 import re
+import shutil
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -38,6 +41,48 @@ if "usesCleartextTraffic" not in s:
         1,
     )
 s = re.sub(r'android:label="[^"]*"', 'android:label="Dilmurod iptv"', s, count=1)
+
+# --- Android TV ---------------------------------------------------------
+# Telefonlarda yuklemeyi engellemesin: ikisi de required=false.
+for feature in ("android.software.leanback", "android.hardware.touchscreen"):
+    if feature not in s:
+        s = s.replace(
+            "<application",
+            f'<uses-feature android:name="{feature}" android:required="false"/>\n    <application',
+            1,
+        )
+
+# TV ana ekraninda gorunmesi icin ana etkinliginin MAIN/LAUNCHER filtresine
+# LEANBACK_LAUNCHER kategorisi eklenir.
+LAUNCHER = '<category android:name="android.intent.category.LAUNCHER"/>'
+LEANBACK = '<category android:name="android.intent.category.LEANBACK_LAUNCHER"/>'
+if "LEANBACK_LAUNCHER" not in s:
+    m = re.search(r'^([ \t]*)' + re.escape(LAUNCHER), s, flags=re.M)
+    if m:
+        s = s.replace(
+            m.group(0),
+            m.group(0) + "\n" + m.group(1) + LEANBACK,
+            1,
+        )
+    if "LEANBACK_LAUNCHER" not in s:
+        print("UYARI: LAUNCHER kategorisi bulunamadi, TV baslatici eklenemedi")
+        sys.exit(1)
+
+# TV afisi (320x180 dp = 640x360 px, xhdpi). Dosya yoksa afis eklenmez; manifest
+# olmayan bir kaynaga bakmasin diye ayni anda ikisi de atlanir.
+banner_src = pathlib.Path(__file__).resolve().parent / "tv_banner.png"
+banner_dst = pathlib.Path("android/app/src/main/res/drawable-xhdpi/tv_banner.png")
+if banner_src.exists():
+    banner_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(banner_src, banner_dst)
+    if "android:banner" not in s:
+        s = s.replace(
+            "<application",
+            '<application\n        android:banner="@drawable/tv_banner"',
+            1,
+        )
+else:
+    print("UYARI: tool/tv_banner.png yok, TV afisi eklenmedi")
 
 if "android:allowBackup" in s:
     s = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', s, count=1)

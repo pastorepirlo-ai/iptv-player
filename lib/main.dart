@@ -55,6 +55,18 @@ class IptvApp extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
         ),
         dividerColor: const Color(0x1FFFFFFF),
+        // Kumanda (Android TV) ve klavye odagi: belirgin beyaz cerceve.
+        // Dokunmatik ekranda odak cercevesi cikmaz.
+        focusColor: const Color(0x40FFFFFF),
+        iconButtonTheme: IconButtonThemeData(
+          style: ButtonStyle(
+            side: WidgetStateProperty.resolveWith<BorderSide?>(
+              (states) => states.contains(WidgetState.focused)
+                  ? const BorderSide(color: Colors.white, width: 2)
+                  : null,
+            ),
+          ),
+        ),
       ),
       home: const HomeScreen(),
     );

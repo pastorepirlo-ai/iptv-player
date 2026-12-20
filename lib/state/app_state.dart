@@ -144,6 +144,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String? playerError;
 
   bool fullscreen = false;
+
+  /// Android TV kumandasiyla acilan oynatici menusu acik mi. Geri tusu once bunu
+  /// kapatir (bkz. backStepFor); menuyu PlayerView acar ve kapatir.
+  bool remoteMenuOpen = false;
+
+  void setRemoteMenu(bool v) {
+    if (remoteMenuOpen == v) return;
+    remoteMenuOpen = v;
+    notifyListeners();
+  }
   double volume = 100;
 
   /// Kullanici ayarlari (Ayarlar ekrani).
@@ -192,6 +202,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool _handlingStall = false;
   int _offlineWaits = 0;
   DateTime? _hiddenAt;
+  bool? _playingBeforeHide;
 
   /// Otomatik takilma korumasi (kullaniciya ayar sunulmaz).
   final VideoFreezeDetector _vfd = VideoFreezeDetector();
@@ -757,31 +768,53 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      // Video bileseni arka plana girince oynatmayi duraklatir; once oynatilip
+      // oynatilmadigini ilk olayda (henuz duraklatilmadan) sakla. Gecici "inactive"
+      // (bildirim cubugu) ile donulurse asagida silinir.
+      _playingBeforeHide ??= player.state.playing;
+    }
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _hiddenAt ??= DateTime.now();
       _vfd.reset();
     } else if (state == AppLifecycleState.resumed) {
       final at = _hiddenAt;
+      final was = _playingBeforeHide ?? false;
       _hiddenAt = null;
-      if (at != null) _onResumed(DateTime.now().difference(at));
+      _playingBeforeHide = null;
+      if (at != null) _onResumed(DateTime.now().difference(at), wasPlaying: was);
     }
   }
 
-  void _onResumed(Duration away) {
+  void _onResumed(Duration away, {required bool wasPlaying}) {
     // Uyku ya da arka plan suresi takilma sayilmasin.
     _lastAdvance = DateTime.now();
     _vfd.reset();
     _bufferingSince = null;
     _cacheBase = null;
     final c = current;
-    if (c == null || c.type != ContentType.live) return;
-    if (shouldRefreshOnResume(
+    if (c == null) return;
+    switch (resumeActionFor(
       away: away,
       android: Platform.isAndroid,
-      playing: player.state.playing,
+      wasPlaying: wasPlaying,
+      live: c.type == ContentType.live,
     )) {
-      unawaited(reloadStream());
+      case ResumeAction.none:
+        break;
+      case ResumeAction.play:
+        unawaited(_resumePlay());
+      case ResumeAction.reload:
+        unawaited(reloadStream());
     }
+  }
+
+  Future<void> _resumePlay() async {
+    try {
+      await player.play();
+    } catch (_) {}
   }
 
   /// HDR, kalite, gecis ve elle yazilan guvenli secenekleri mpv'ye uygular.
