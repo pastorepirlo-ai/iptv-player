@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/fullscreen_back.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
 import 'play_more_sheet.dart';
@@ -209,6 +210,20 @@ class _Overlay extends StatelessWidget {
   final AppState app;
   final Channel? channel;
 
+  /// Tam ekranda Geri oku: tam ekrandan cikar; film/dizi bolumunde ayrica
+  /// izleme sayfasindan geri doner (izleme sayfasinin kendi geri islemi
+  /// yayini durdurur ve kaldigi yeri kaydeder).
+  void _goBack(BuildContext context) {
+    final nav = Navigator.of(context);
+    final action = fullscreenBackFor(channel?.type);
+    app.setFullscreen(false);
+    if (action == FullscreenBack.exitAndLeavePage) {
+      // Tam ekran kapaninca sayfa yeniden kurulur; geri islemi o kare
+      // cizildikten sonra yapilir (tam ekranda sayfa geri gitmeyi engeller).
+      WidgetsBinding.instance.addPostFrameCallback((_) => nav.maybePop());
+    }
+  }
+
   Widget _btn(IconData icon, String tip, VoidCallback onTap, {double size = 32}) {
     return IconButton(
       color: Colors.white,
@@ -252,9 +267,16 @@ class _Overlay extends StatelessWidget {
                 left: 0,
                 right: 0,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+                  padding: EdgeInsets.fromLTRB(app.fullscreen ? 4 : 16, 8, 4, 0),
                   child: Row(
                     children: [
+                      if (app.fullscreen)
+                        IconButton(
+                          color: Colors.white,
+                          tooltip: 'Geri',
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: () => _goBack(context),
+                        ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

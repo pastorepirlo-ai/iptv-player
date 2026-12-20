@@ -8,6 +8,8 @@ import '../models.dart';
 import 'country.dart';
 import 'item_info.dart';
 import 'live_cats.dart';
+import 'net_guard.dart';
+import 'url_guard.dart';
 import 'xtream_account.dart';
 
 dynamic _decodeJson(Uint8List bytes) =>
@@ -55,24 +57,52 @@ class XtreamApi {
   String get _u => Uri.encodeComponent(username);
   String get _p => Uri.encodeComponent(password);
 
+  /// Saglayici yerel agdaysa gorsel adresleri de yerel olabilir.
+  bool get _localServer => urlHostIsLocal(server);
+
+  /// Saglayicinin yolladigi gorsel adresi: web adresi degilse ya da internetteki
+  /// bir saglayici yerel aga isaret ediyorsa atilir.
+  String? _img(Object? v) {
+    final s = _clean(v);
+    if (s == null) return null;
+    return checkWebUrl(s, allowLocal: _localServer).ok ? s : null;
+  }
+
   Future<dynamic> _get(String action, [Map<String, String>? extra]) async {
+    final v = checkWebUrl(server, allowLocal: true);
+    if (!v.ok) throw NetGuardException(v.reason);
     final uri = Uri.parse('$server/player_api.php').replace(queryParameters: {
       'username': username,
       'password': password,
       if (action.isNotEmpty) 'action': action,
       ...?extra,
     });
-    final res = await http
-        .get(uri, headers: {'User-Agent': userAgent ?? kUserAgent})
-        .timeout(const Duration(seconds: 120));
+    final client = http.Client();
+    try {
+      return await _fetch(client, uri).timeout(const Duration(seconds: 120));
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<dynamic> _fetch(http.Client client, Uri uri) async {
+    final req = http.Request('GET', uri)
+      ..headers['User-Agent'] = userAgent ?? kUserAgent;
+    final res = await client.send(req);
     if (res.statusCode != 200) {
       throw Exception('Sunucu hata verdi (${res.statusCode})');
     }
-    // Film listeleri onlarca MB olabilir; arayuzu dondurmamak icin ayri isolate.
-    if (res.bodyBytes.length > 200000) {
-      return compute(_decodeJson, res.bodyBytes);
+    final len = res.contentLength;
+    if (len != null && len > kMaxApiBytes) {
+      throw const NetGuardException('Sunucu yanıtı çok büyük, okuma durduruldu');
     }
-    return _decodeJson(res.bodyBytes);
+    final bytes = await readLimited(res.stream, kMaxApiBytes, what: 'Sunucu yanıtı');
+    ensureNotMarkup(bytes);
+    // Film listeleri onlarca MB olabilir; arayuzu dondurmamak icin ayri isolate.
+    if (bytes.length > 200000) {
+      return compute(_decodeJson, bytes);
+    }
+    return _decodeJson(bytes);
   }
 
   /// Kullanici adi/sifre dogru mu ve hesap aktif mi kontrol eder.
@@ -143,12 +173,12 @@ class XtreamApi {
       final tag = geo.classify(rawCat, name);
       out.add(Channel(
         name: name.isEmpty ? 'Kanal $id' : name,
-        url: '$server/live/$_u/$_p/$id.ts',
-        altUrl: '$server/live/$_u/$_p/$id.m3u8',
+        url: '$server/live/$_u/$_p/${safeSegment(id)}.ts',
+        altUrl: '$server/live/$_u/$_p/${safeSegment(id)}.m3u8',
         group: tag.group,
         country: tag.country,
         type: ContentType.live,
-        logo: _clean(s['stream_icon']),
+        logo: _img(s['stream_icon']),
         tvgId: _clean(s['epg_channel_id']),
         catId: catId,
         catName: rawCat.isEmpty ? kLiveOtherCat : rawCat,
@@ -199,14 +229,14 @@ class XtreamApi {
       final id = s['stream_id']?.toString();
       if (id == null || id.isEmpty) continue;
       final name = (s['name'] ?? '').toString().trim();
-      final ext = _clean(s['container_extension']) ?? 'mp4';
+      final ext = safeExtension(_clean(s['container_extension']));
       out.add(Channel(
         name: name.isEmpty ? 'Film $id' : name,
-        url: '$server/movie/$_u/$_p/$id.$ext',
+        url: '$server/movie/$_u/$_p/${safeSegment(id)}.$ext',
         group: cat.group,
         country: cat.country,
         type: ContentType.movie,
-        logo: _clean(s['stream_icon']),
+        logo: _img(s['stream_icon']),
         rating: _clean(s['rating']),
         year: _yearOf(s, name),
       ));
@@ -232,7 +262,7 @@ class XtreamApi {
         group: cat.group,
         country: cat.country,
         type: ContentType.series,
-        logo: _clean(s['cover']),
+        logo: _img(s['cover']),
         plot: _clean(s['plot']),
         rating: _clean(s['rating']),
         year: _yearOf(s, name),
@@ -262,7 +292,7 @@ class XtreamApi {
         if (e is! Map) continue;
         final id = e['id']?.toString();
         if (id == null || id.isEmpty) continue;
-        final ext = _clean(e['container_extension']) ?? 'mp4';
+        final ext = safeExtension(_clean(e['container_extension']));
         final season =
             int.tryParse(e['season']?.toString() ?? '') ?? seasonHint ?? 1;
         final number =
@@ -272,7 +302,7 @@ class XtreamApi {
           title: _clean(e['title']) ?? 'Bölüm $number',
           season: season,
           number: number,
-          url: '$server/series/$_u/$_p/$id.$ext',
+          url: '$server/series/$_u/$_p/${safeSegment(id)}.$ext',
           plot: _clean(info?['plot']),
           duration: _clean(info?['duration']),
         ));

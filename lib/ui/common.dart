@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/url_guard.dart';
 import '../state/app_state.dart';
 import 'category_sidebar.dart';
 
@@ -72,6 +73,10 @@ class NetImage extends StatelessWidget {
     );
     final u = url;
     if (u == null || u.isEmpty) return fallback;
+    // Yalnizca http(s); internetteki bir liste yerel agdaki cihazlara istek
+    // actiramaz (gorseller otomatik yuklendigi icin tiklama gerekmez).
+    final local = context.read<AppState>().allowLocalMedia;
+    if (!checkWebUrl(u, allowLocal: local).ok) return fallback;
     return Image.network(
       u,
       fit: fit,

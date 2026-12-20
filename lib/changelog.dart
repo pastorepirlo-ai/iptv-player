@@ -8,6 +8,20 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.11', '2026-12-20', [
+    'Tam ekranda izlerken (canlı TV, film, dizi) sol üstte Geri oku çıkar. Canlı TV\'de tam ekrandan çıkar; '
+        'film ve dizide tam ekrandan çıkıp izleme sayfasından geri döner.',
+    'Güvenlik: oynatma listesindeki yayın adresleri denetlenir. Yerel dosya ya da komut çalıştıran adres '
+        'türleri (file://, smb://, edl:// gibi) oynatıcıya hiç verilmez; atlanan satır sayısı Sorun giderme '
+        'raporunda görünür.',
+    'Güvenlik: internetten gelen bir liste, kendi yerel ağındaki cihazlara (modem, yazıcı, 192.168.x.x, '
+        '127.0.0.1) logo, EPG ya da yayın adresiyle istek açtıramaz. Liste kendi yerel ağındaysa ya da '
+        'kendi dosyan ise bu kısıt uygulanmaz.',
+    'Güvenlik: liste, Xtream ve EPG yanıtlarına boyut ve süre sınırı kondu; liste yerine web sayfası '
+        '(giriş ya da hata sayfası) dönerse anlaşılır bir hata gösterilir.',
+    'Güvenlik: sağlayıcının gönderdiği yayın kimliği ve dosya uzantısı adrese güvenli yazılır; '
+        'listedeki User-Agent ve Referer değerlerinden denetim karakterleri atılır.',
+  ]),
   ChangelogEntry('0.3.10', '2026-12-20', [
     'Dizi izlediğinde, favoriye eklemesen de "Son izlenenler" listesine eklenir (dizinin kendisi; dokununca dizi sayfası açılır). '
         'Filmler de aynı listede kalır.',

@@ -17,6 +17,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../version.dart';
+import 'net_guard.dart';
 
 const String kUpdateRepo = 'pastorepirlo-ai/iptv-player';
 const String _apiLatest =
@@ -196,6 +197,9 @@ class UpdateService {
     }
     if (res.statusCode != 200) {
       throw UpdateException('Sürüm denetimi başarısız (HTTP ${res.statusCode})');
+    }
+    if (res.bodyBytes.length > kMaxReleaseJsonBytes) {
+      throw const UpdateException('Sürüm bilgisi beklenenden büyük, okunmadı');
     }
     final Object? body;
     try {

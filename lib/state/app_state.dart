@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -23,8 +22,10 @@ import '../services/library_prefs.dart';
 import '../services/live_cats.dart';
 import '../services/m3u_parser.dart';
 import '../services/mpv_args.dart';
+import '../services/net_guard.dart';
 import '../services/play_options.dart';
 import '../services/playback_policy.dart';
+import '../services/playlist_fetch.dart';
 import '../services/recents.dart';
 import '../services/refresh_policy.dart';
 import '../services/secret_store.dart';
@@ -32,6 +33,7 @@ import '../services/secrets.dart';
 import '../services/storage.dart';
 import '../services/tmdb.dart';
 import '../services/update_install.dart';
+import '../services/url_guard.dart';
 import '../version.dart';
 import '../services/xtream_api.dart';
 
@@ -342,17 +344,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<(M3uResult, LazyCats)> _fetch(PlaylistSource s) async {
     switch (s.type) {
       case SourceType.m3uUrl:
-        final res = await http
-            .get(Uri.parse(s.url), headers: {'User-Agent': settings.userAgent ?? kUserAgent})
-            .timeout(const Duration(seconds: 120));
-        if (res.statusCode != 200) {
-          throw Exception('Sunucu hata verdi (${res.statusCode})');
-        }
-        final text = utf8.decode(res.bodyBytes, allowMalformed: true);
+        final text = await downloadPlaylistText(s.url, settings.userAgent ?? kUserAgent);
         return (await compute(parseM3u, text), const <ContentType, List<LazyCat>>{});
       case SourceType.m3uFile:
-        final bytes = await File(s.url).readAsBytes();
-        final r = await compute(parseM3u, utf8.decode(bytes, allowMalformed: true));
+        final text = await readPlaylistFile(s.url);
+        final r = await compute(parseM3u, text);
         return (r, const <ContentType, List<LazyCat>>{});
       case SourceType.xtream:
         final api = XtreamApi(
@@ -393,6 +389,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  /// Gorsel, EPG ve yayin adresleri yerel aga (192.168.x.x, 127.0.0.1 ...)
+  /// gidebilir mi? Yalnizca liste kullanicinin kendi dosyasiysa ya da liste
+  /// sunucusunun kendisi yerel agdaysa evet. Internetteki bir liste yerel agdaki
+  /// cihazlara istek actiramaz.
+  bool get allowLocalMedia {
+    final s = active;
+    if (s == null) return false;
+    if (s.type == SourceType.m3uFile) return true;
+    return urlHostIsLocal(s.url);
+  }
+
+  /// Son yuklenen listede guvenlik nedeniyle atlanan yayin satiri sayisi.
+  int skippedUnsafe = 0;
+
   String? _pickEpg(PlaylistSource s, M3uResult r) {
     final own = s.epgUrl?.trim();
     if (own != null && own.isNotEmpty) return own;
@@ -400,6 +410,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _applyFetched(PlaylistSource s, M3uResult r, LazyCats cats) {
+    skippedUnsafe = r.skipped;
     _epgUrl = _pickEpg(s, r);
     _lazyCats = cats;
     _loadedCats.clear();
@@ -921,6 +932,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         sourceTypes: [for (final s in sources) s.type.name],
         settings: settings,
         errors: playerErrors,
+        skippedUnsafe: skippedUnsafe,
       );
 
   // --------------------------------------------------------------- Yedekleme
@@ -1401,7 +1413,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _epgTriedAt = DateTime.now();
     _epgFailed = false;
     try {
-      final data = await EpgService.load(url, ids);
+      final data = await EpgService.load(url, ids, allowLocal: allowLocalMedia);
       if (active?.id == sid) {
         _epgRaw = data;
         epg = shiftEpg(data, settings.epgShiftHours);
@@ -1770,15 +1782,27 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       format: settings.liveFormat,
       alt: alt,
     );
+    // Son kapi: onbellekten, favoriden ya da gecmisten gelse de oynaticiya
+    // yalnizca izin verilen turde ve (gerekirse) yerel ag disindaki adresler gider.
+    final verdict = checkStreamUrl(url, allowLocal: allowLocalMedia);
+    if (!verdict.ok) {
+      playerError = verdict.reason;
+      try {
+        await player.stop();
+      } catch (_) {}
+      notifyListeners();
+      return;
+    }
     if (!alt && !auto && speed != 1.0) {
       speed = 1.0;
       try {
         await player.setRate(1.0);
       } catch (_) {}
     }
+    final referer = safeReferrer(c.referrer);
     final headers = <String, String>{
-      'User-Agent': c.userAgent ?? settings.userAgent ?? kUserAgent,
-      if (c.referrer != null) 'Referer': c.referrer!,
+      'User-Agent': safeHeaderValue(c.userAgent) ?? settings.userAgent ?? kUserAgent,
+      if (referer != null) 'Referer': referer,
     };
     // Onceki yayinda secilen ses/altyazi izi yeni yayinda yoksa sessiz kalmasin.
     if (_tracksChosen) {

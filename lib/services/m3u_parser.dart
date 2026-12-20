@@ -3,12 +3,18 @@ import 'dart:convert';
 import '../models.dart';
 import 'country.dart';
 import 'live_cats.dart';
+import 'net_guard.dart';
+import 'url_guard.dart';
 
 class M3uResult {
-  const M3uResult(this.channels, this.epgUrl);
+  const M3uResult(this.channels, this.epgUrl, {this.skipped = 0});
 
   final List<Channel> channels;
   final String? epgUrl;
+
+  /// Guvenlik nedeniyle atlanan yayin satiri sayisi (izin verilmeyen adres
+  /// turu ya da satir sinirinin asilmasi).
+  final int skipped;
 }
 
 final RegExp _attrRe = RegExp(r'([A-Za-z0-9_\-]+)="([^"]*)"');
@@ -90,6 +96,8 @@ M3uResult parseM3u(String text) {
   String? extGroup;
   String? userAgent;
   String? referrer;
+  var skipped = 0;
+  var entries = 0;
 
   for (final raw in const LineSplitter().convert(text)) {
     final line = raw.trim();
@@ -117,14 +125,25 @@ M3uResult parseM3u(String text) {
       if (eq > 0) {
         final key = kv.substring(0, eq).trim().toLowerCase();
         final val = kv.substring(eq + 1).trim();
-        if (key == 'http-user-agent') userAgent = _blankToNull(val);
-        if (key == 'http-referrer') referrer = _blankToNull(val);
+        if (key == 'http-user-agent') userAgent = safeHeaderValue(val);
+        if (key == 'http-referrer') referrer = safeReferrer(val);
       }
       continue;
     }
     if (line.startsWith('#')) continue;
 
-    // Buraya gelen satir bir yayin adresidir.
+    // Buraya gelen satir bir yayin adresidir. Izin verilmeyen adres turleri
+    // (file://, smb://, edl:// gibi) oynaticiya hic ulasmasin diye burada atilir.
+    if (entries >= kMaxPlaylistEntries || !checkStreamUrl(line, allowLocal: true).ok) {
+      skipped++;
+      attrs = null;
+      name = null;
+      extGroup = null;
+      userAgent = null;
+      referrer = null;
+      continue;
+    }
+    entries++;
     final a = attrs ?? const <String, String>{};
     final title = _blankToNull(name) ?? _blankToNull(a['tvg-name']) ?? line;
     final rawGroup = _blankToNull(a['group-title']) ?? extGroup ?? '';
@@ -199,5 +218,5 @@ M3uResult parseM3u(String text) {
       episodes: s.eps,
     ));
   }
-  return M3uResult(channels, epgUrl);
+  return M3uResult(channels, epgUrl, skipped: skipped);
 }

@@ -47,6 +47,7 @@ String buildDiagnosticReport({
   required AppSettings settings,
   required List<PlayerErrorEntry> errors,
   int maxErrors = 20,
+  int skippedUnsafe = 0,
 }) {
   final b = StringBuffer()
     ..writeln('$kAppName tanılama raporu')
@@ -71,6 +72,11 @@ String buildDiagnosticReport({
         'bit akışı=${settings.passthrough}, ses aygıtı=${settings.audioDevice == null ? 'varsayılan' : 'seçili'}, '
         'özel mpv satırı=${_mpvLineCount(settings.mpvArgs)}, '
         'oynatma modu=${settings.playMode.name}');
+
+  if (skippedUnsafe > 0) {
+    b.writeln('Güvenlik: $skippedUnsafe yayın satırı izin verilmeyen adres türü '
+        'nedeniyle atlandı');
+  }
 
   final recent = errors.reversed.take(maxErrors).toList();
   b.writeln('Son oynatma hataları (${recent.length}):');

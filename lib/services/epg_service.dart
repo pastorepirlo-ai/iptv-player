@@ -8,15 +8,26 @@ import 'package:xml/xml.dart';
 import 'package:xml/xml_events.dart';
 
 import '../models.dart';
+import 'net_guard.dart';
+import 'url_guard.dart';
+
+/// Bir kanal icin tutulan en cok program ve toplam program sayisi.
+const int kMaxProgrammesPerChannel = 3000;
+const int kMaxProgrammesTotal = 400000;
 
 /// XMLTV yayin akisini indirir. Dosya cok buyuk olabildigi icin ayri bir
 /// isolate icinde, akis (stream) halinde okunur ve yalnizca listedeki
 /// kanallarin yakin zamandaki programlari tutulur.
 class EpgService {
+  /// [allowLocal]: EPG adresi yerel aga isaret edebilir mi (yalnizca liste
+  /// kaynagi da yerel agdaysa true).
   static Future<Map<String, List<Programme>>> load(
     String url,
-    Set<String> wantedIds,
-  ) {
+    Set<String> wantedIds, {
+    bool allowLocal = false,
+  }) {
+    final v = checkWebUrl(url, allowLocal: allowLocal);
+    if (!v.ok) return Future.error(NetGuardException(v.reason));
     return Isolate.run(() => _download(url, wantedIds));
   }
 }
@@ -34,16 +45,25 @@ Future<Map<String, List<Programme>>> _download(
       throw Exception('EPG indirilemedi (${res.statusCode})');
     }
 
-    Stream<List<int>> bytes = res.stream;
+    // Ag boyutu, acilmis boyut ve toplam sure sinirlidir: bozuk ya da kotu
+    // niyetli bir sunucu (ya da gzip bombasi) bellegi/islemciyi tuketemez.
+    Stream<List<int>> bytes =
+        limitStream(res.stream, kMaxEpgWireBytes, what: 'EPG', maxTime: kMaxEpgTime);
     final ct = (res.headers['content-type'] ?? '').toLowerCase();
     if (url.toLowerCase().contains('.gz') || ct.contains('gzip')) {
-      bytes = bytes.transform(gzip.decoder);
+      bytes = limitStream(
+        bytes.transform(gzip.decoder),
+        kMaxEpgXmlBytes,
+        what: 'EPG',
+        maxTime: kMaxEpgTime,
+      );
     }
 
     final now = DateTime.now().toUtc();
     final from = now.subtract(const Duration(hours: 3));
     final to = now.add(const Duration(hours: 36));
     final out = <String, List<Programme>>{};
+    var total = 0;
 
     final nodes = bytes
         .transform(const Utf8Decoder(allowMalformed: true))
@@ -61,9 +81,14 @@ Future<Map<String, List<Programme>>> _download(
       final stop = _parseTime(node.getAttribute('stop'));
       if (start == null || stop == null) continue;
       if (stop.isBefore(from) || start.isAfter(to)) continue;
+      final list = out.putIfAbsent(ch, () => <Programme>[]);
+      if (total >= kMaxProgrammesTotal || list.length >= kMaxProgrammesPerChannel) {
+        continue;
+      }
+      total++;
       final title = node.getElement('title')?.innerText.trim() ?? '';
       final desc = node.getElement('desc')?.innerText.trim();
-      out.putIfAbsent(ch, () => <Programme>[]).add(Programme(
+      list.add(Programme(
             start: start,
             stop: stop,
             title: title.isEmpty ? 'Program' : title,

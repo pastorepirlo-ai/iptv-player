@@ -47,6 +47,21 @@ void main() {
       expect(r, contains('yok'));
     });
 
+    test('atlanan guvensiz adres sayisi rapora yazilir, 0 ise yazilmaz', () {
+      final with3 = buildDiagnosticReport(
+        version: '0.3.11',
+        build: 18,
+        platform: 'Windows',
+        osVersion: 'Windows 11',
+        sourceTypes: const ['m3uUrl'],
+        settings: const AppSettings(),
+        errors: const [],
+        skippedUnsafe: 3,
+      );
+      expect(with3, contains('Güvenlik: 3 yayın satırı'));
+      expect(build(const []).contains('Güvenlik:'), isFalse);
+    });
+
     test('liste kimligi raporda gorunmez', () {
       expect(build(const []).contains('gizli-id'), isFalse);
     });
