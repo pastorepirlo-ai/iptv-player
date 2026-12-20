@@ -323,6 +323,29 @@ void main() {
     });
   });
 
+  group('startupHwdec (acilista kayitli cozucu secimi)', () {
+    test('Windows: secim ve kademe mpv degerine doner', () {
+      expect(startupHwdec(HwDec.auto, 0, windows: true), 'auto-safe');
+      expect(startupHwdec(HwDec.copy, 0, windows: true), 'auto-copy');
+      expect(startupHwdec(HwDec.software, 0, windows: true), 'no');
+      expect(startupHwdec(HwDec.nvdecCopy, 0, windows: true), 'nvdec-copy');
+    });
+
+    test('Windows: ogrenilmis yedek kademe uygulanir', () {
+      expect(startupHwdec(HwDec.nvdecCopy, 1, windows: true), 'auto-copy');
+      expect(startupHwdec(HwDec.nvdecCopy, 2, windows: true), 'no');
+      expect(startupHwdec(HwDec.auto, 1, windows: true), 'auto-copy');
+      expect(startupHwdec(HwDec.software, 5, windows: true), 'no');
+    });
+
+    test('Android: null (media_kit varsayilani degismez)', () {
+      for (final h in HwDec.values) {
+        expect(startupHwdec(h, 0, windows: false), isNull);
+        expect(startupHwdec(h, 2, windows: false), isNull);
+      }
+    });
+  });
+
   group('modeLine', () {
     test('otomatik kademe ve cozucu yedegi gorunur', () {
       expect(modeLine(PlayMode.auto, level: 1, hwdecNow: 'auto-safe', hwLevel: 0),

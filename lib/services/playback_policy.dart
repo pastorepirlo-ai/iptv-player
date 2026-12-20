@@ -203,6 +203,14 @@ List<String> hwLadder(HwDec configured, {required bool windows}) {
 String hwAt(List<String> ladder, int level) =>
     ladder[math.min(ladder.length - 1, math.max(0, level))];
 
+/// Video denetleyicisi olusurken mpv'ye verilecek baslangic `hwdec` degeri.
+/// media_kit denetleyiciyi kurarken mpv'nin `hwdec` degerini kendi varsayilanina
+/// ('auto') sifirlar; uygulama acilirken yazilan kayitli secim (Uyumlu, Yazilim,
+/// NVDEC Copy) bu yuzden kaybolurdu. Secim denetleyiciye yapilandirmayla verilir.
+/// Yalnizca Windows icin; Android'de null (media_kit varsayilani degismez).
+String? startupHwdec(HwDec choice, int level, {required bool windows}) =>
+    windows ? hwAt(hwLadder(choice, windows: true), level) : null;
+
 /// Cozucu kaynakli takilma [needed] kez, [within] icinde olduysa yedege gec.
 bool shouldEscalateDecoder(
   List<DateTime> freezes,

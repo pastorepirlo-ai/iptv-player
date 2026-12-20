@@ -77,7 +77,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final Storage _storage = Storage();
 
   late final Player player = Player();
-  late final VideoController video = VideoController(player);
+  late final VideoController video = VideoController(
+    player,
+    configuration: VideoControllerConfiguration(
+      hwdec: startupHwdec(settings.hwdec, _hwLevel, windows: Platform.isWindows),
+    ),
+  );
 
   bool ready = false;
   List<PlaylistSource> sources = [];
