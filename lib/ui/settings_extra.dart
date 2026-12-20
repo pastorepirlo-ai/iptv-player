@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../services/app_settings.dart';
+import '../services/mpv_args.dart';
 import '../services/play_options.dart';
+import '../services/refresh_policy.dart';
 import '../state/app_state.dart';
 
 const TextStyle _hint = TextStyle(fontSize: 12, color: Colors.white54);
@@ -202,7 +206,7 @@ class PlayerExtraSettings extends StatelessWidget {
           spacing: 8,
           runSpacing: 4,
           children: [
-            for (final h in HwDec.values)
+            for (final h in HwDec.choices(windows: Platform.isWindows))
               ChoiceChip(
                 label: Text(h.label),
                 selected: s.hwdec == h,
@@ -224,7 +228,326 @@ class PlayerExtraSettings extends StatelessWidget {
           onChanged: (v) => app.updateSettings(s.copyWith(deinterlace: v)),
         ),
         const Divider(height: 32),
+        const Text('HDR ve görüntü kalitesi', style: _heading),
+        const SizedBox(height: 8),
+        const Text('HDR ton eşleme'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final t in HdrTone.values)
+              ChoiceChip(
+                label: Text(t.label),
+                selected: s.hdrTone == t,
+                onSelected: (_) => app.updateSettings(s.copyWith(hdrTone: t)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Hedef ekran tepe parlaklığı'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final n in kTargetPeakChoices)
+              ChoiceChip(
+                label: Text(peakLabel(n)),
+                selected: s.targetPeak == n,
+                onSelected: (_) => app.updateSettings(s.copyWith(targetPeak: n)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('İşleme kalitesi'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final q in RenderQuality.values)
+              ChoiceChip(
+                label: Text(q.label),
+                selected: s.renderQuality == q,
+                onSelected: (_) => app.updateSettings(s.copyWith(renderQuality: q)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Ton eşleme, SDR ekranlarda HDR içeriği etkiler. Kalite ölçekleme daha fazla '
+          'GPU kullanır; zayıf telefonlarda takılma yapabilir. Seçimi geri alınca '
+          'eski değer döner.',
+          style: _hint,
+        ),
+        const Divider(height: 32),
+        const Text('Canlı geri sarma tamponu', style: _heading),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final n in kRewindChoices)
+              ChoiceChip(
+                label: Text(rewindLabel(n)),
+                selected: s.liveRewindMin == n,
+                onSelected: (_) => app.updateSettings(s.copyWith(liveRewindMin: n)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Açıkken canlı yayını geri sarıp duraklatabilirsin (oynatıcıda ±15 sn '
+          'düğmeleri ve "Canlıya dön" çıkar). Yayın, izlemeye başladığın andan itibaren '
+          'bellekte tutulur; kanal değişince sıfırlanır. Her dakika yaklaşık '
+          '$kRewindMibPerMin MiB bellek kullanır, zayıf telefonlarda kapalı tut. '
+          'Sağlayıcı sunucusu izin vermezse geri sarma çalışmayabilir. Sonraki yayında etkili olur.',
+          style: _hint,
+        ),
+        if (Platform.isWindows) ...[
+          const Divider(height: 32),
+          const _AudioSection(),
+        ],
+        const Divider(height: 32),
+        const _MpvArgsField(),
+        const Divider(height: 32),
         const _UserAgentField(),
+        const Divider(height: 32),
+        const _ResetPlayerButton(),
+      ],
+    );
+  }
+}
+
+/// Windows: ses cikis aygiti ve sikistirilmis ses gecisi (AC-3/E-AC-3/DTS).
+class _AudioSection extends StatelessWidget {
+  const _AudioSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final s = app.settings;
+    final devices = app.audioDevices;
+    final saved = s.audioDevice;
+    final missing = saved != null && !devices.any((d) => d.name == saved);
+    final current = devices.any((d) => d.name == app.audioDeviceName)
+        ? app.audioDeviceName
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Ses çıkışı', style: _heading),
+        const SizedBox(height: 8),
+        const Text('Ses çıkış aygıtı'),
+        DropdownButton<String>(
+          isExpanded: true,
+          value: current,
+          hint: const Text('Sistem varsayılanı'),
+          items: [
+            for (final d in devices)
+              DropdownMenuItem(
+                value: d.name,
+                child: Text(
+                  d.description.isEmpty ? d.name : d.description,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (v) {
+            if (v != null) app.setAudioOutput(v == 'auto' ? null : v);
+          },
+        ),
+        if (missing) ...[
+          const SizedBox(height: 6),
+          const Text(
+            'Tercih edilen aygıt bağlı değil; sistem varsayılanı kullanılıyor.',
+            style: _hint,
+          ),
+        ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Bit akışı aktarımı (AC-3, E-AC-3, DTS)'),
+          subtitle: const Text(
+              'Sıkıştırılmış sesi alıcına gönderir; ses düzeyi ve sessize alma uygulama yerine alıcıdan denetlenir. Sonraki yayında etkili olur'),
+          value: s.passthrough,
+          onChanged: (v) => app.updateSettings(s.copyWith(passthrough: v)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Elle yazilan guvenli mpv secenekleri + hazir dugmeler.
+class _MpvArgsField extends StatefulWidget {
+  const _MpvArgsField();
+
+  @override
+  State<_MpvArgsField> createState() => _MpvArgsFieldState();
+}
+
+class _MpvArgsFieldState extends State<_MpvArgsField> {
+  late final TextEditingController _c;
+  List<String> _problems = const [];
+  String? _msg;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = TextEditingController(text: context.read<AppState>().settings.mpvArgs);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply({bool reload = false}) async {
+    final app = context.read<AppState>();
+    final r = parseMpvArgs(_c.text);
+    await app.updateSettings(app.settings.copyWith(mpvArgs: _c.text));
+    if (reload && app.current?.type == ContentType.live) {
+      await app.reloadStream();
+    }
+    if (!mounted) return;
+    setState(() {
+      _problems = r.problems;
+      _msg = '${r.props.length} seçenek uygulandı.'
+          '${r.problems.isEmpty ? '' : ' ${r.problems.length} satır atlandı.'}';
+    });
+  }
+
+  Future<void> _clear() async {
+    _c.clear();
+    await _apply();
+    if (!mounted) return;
+    setState(() => _msg = 'Temizlendi; seçenekler eski değerine döndü.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = context.watch<AppState>().current?.type == ContentType.live;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Gelişmiş mpv seçenekleri', style: _heading),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final p in kMpvPresets)
+              ActionChip(
+                label: Text(p.label),
+                onPressed: () => setState(() {
+                  _c.text = mergePreset(_c.text, p.lines);
+                  _msg = 'Satırlar eklendi. Uygulamak için "Uygula"ya bas.';
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _c,
+          minLines: 4,
+          maxLines: 8,
+          maxLength: kMpvArgMaxChars,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            hintText: 'Her satıra bir seçenek (örnek: cache-secs=60)',
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Yalnızca güvenli listedeki seçenekler (önbellek, görüntü, ses, altyazı) '
+          'kabul edilir; adres, kullanıcı adı ya da şifre yazma. Satırı silip uygulayınca '
+          'eski değer döner (profile hariç; o, uygulama yeniden açılınca sıfırlanır). '
+          'Önbellek seçenekleri sonraki yayında etkili olur. Bu metin yedeğe girmez.',
+          style: _hint,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton.tonal(
+              onPressed: () => _apply(),
+              child: const Text('Uygula'),
+            ),
+            OutlinedButton(
+              onPressed: live ? () => _apply(reload: true) : null,
+              child: const Text('Uygula + yayını yenile'),
+            ),
+            TextButton(onPressed: _clear, child: const Text('Temizle')),
+          ],
+        ),
+        if (_msg != null) ...[
+          const SizedBox(height: 8),
+          Text(_msg!, style: _hint),
+        ],
+        for (final p in _problems)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(p, style: const TextStyle(fontSize: 12, color: Colors.orangeAccent)),
+          ),
+      ],
+    );
+  }
+}
+
+/// Yalnizca oynatici ayarlarini varsayilana dondurur.
+class _ResetPlayerButton extends StatelessWidget {
+  const _ResetPlayerButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.read<AppState>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Oynatıcı ayarlarını sıfırla'),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Oynatıcı ayarları sıfırlansın mı?'),
+                  content: const Text(
+                    'Çözücü, arabellek, bağlantı, HDR, ses ve gelişmiş mpv seçenekleri, '
+                    'görüntü rengi ve ölçek varsayılana döner. Listeler, şifreler, '
+                    'favoriler ve diğer ayarlar değişmez.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Vazgeç'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Sıfırla'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+              await app.resetPlayerSettings();
+              messenger.showSnackBar(const SnackBar(
+                content: Text('Oynatıcı ayarları varsayılana döndü.'),
+              ));
+            },
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Yalnızca oynatıcı ayarları sıfırlanır; sayfayı kapatıp açınca alanlar güncellenir.',
+          style: _hint,
+        ),
       ],
     );
   }
@@ -367,6 +690,46 @@ class LibraryExtraSettings extends StatelessWidget {
           'Yayında bu dilde ses ya da altyazı varsa kendiliğinden seçilir. '
           'Altyazı dili seçilirse eşleşen altyazı otomatik gösterilir. '
           'Sonraki yayında etkili olur.',
+          style: _hint,
+        ),
+        const SizedBox(height: 24),
+        const Text('Otomatik güncelleme', style: _heading),
+        const SizedBox(height: 8),
+        const Text('EPG (program rehberi)'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final h in kRefreshChoices)
+              ChoiceChip(
+                label: Text(refreshLabel(h)),
+                selected: s.epgRefreshHours == h,
+                onSelected: (_) => app.updateSettings(s.copyWith(epgRefreshHours: h)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text('Kanal listesi'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final h in kRefreshChoices)
+              ChoiceChip(
+                label: Text(refreshLabel(h)),
+                selected: s.listRefreshHours == h,
+                onSelected: (_) => app.updateSettings(s.copyWith(listRefreshHours: h)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Uygulama açıkken seçtiğin aralıkla arka planda yenilenir; oynatmayı ve '
+          'seçimini bozmaz. Uygulama her açıldığında ve ⟳ düğmesine basınca zaten '
+          'güncellenir. Film ve dizi kategorilerine bakarken liste yenilenmez, canlı '
+          'bölüme dönünce yenilenir. Hata olursa sessizce 30 dakika sonra yeniden dener.',
           style: _hint,
         ),
         const SizedBox(height: 24),

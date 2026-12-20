@@ -8,6 +8,19 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.4', '2026-12-20', [
+    'Otomatik güncelleme: uygulama açıkken EPG (varsayılan 6 saatte bir) ve kanal listesi '
+        '(12 saatte bir) arka planda yenilenir. Ayarlar > Genel\'den aralığı seçebilir ya da kapatabilirsin. '
+        'Oynatmayı ve seçimini bozmaz.',
+    'Açılışta EPG artık iki kez değil, bir kez indirilir.',
+    'Zero Player\'daki oynatıcı ayarlarından eklenenler: Windows için D3D11VA / NVDEC / NVDEC Copy çözücüleri, '
+        'HDR ton eşleme, hedef tepe parlaklık, işleme kalitesi, bit akışı aktarımı (AC-3/E-AC-3/DTS) ve '
+        'ses çıkış aygıtı seçimi (Windows).',
+    'Canlı geri sarma tamponu (kapalı / 2 / 5 dk, bellekte): açıkken oynatıcıda ±15 sn ve "Canlıya dön" çıkar.',
+    'Gelişmiş mpv seçenekleri: hazır düğmelerle ya da elle satır satır yazılır. Yalnızca güvenli listedeki '
+        'seçenekler kabul edilir; adres, şifre, betik ve dosya seçenekleri reddedilir. Yedeğe girmez.',
+    'Yayın istatistiklerine ağ hızı ve tampon sınırları eklendi. Ayarlar\'a "Oynatıcı ayarlarını sıfırla" düğmesi eklendi.',
+  ]),
   ChangelogEntry('0.3.3', '2026-12-20', [
     'Canlı TV kategorileri artık sağlayıcının kendi sırasıyla ve tam adlarıyla, tek düz liste olarak '
         'görünür (örnek: "TR ⚡ Ulusal [ QHD ]"). Ülkeye göre yeniden gruplama kaldırıldı; '

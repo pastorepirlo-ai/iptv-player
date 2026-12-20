@@ -19,7 +19,9 @@ import '../services/item_info.dart';
 import '../services/library_prefs.dart';
 import '../services/live_cats.dart';
 import '../services/m3u_parser.dart';
+import '../services/mpv_args.dart';
 import '../services/play_options.dart';
+import '../services/refresh_policy.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
 import '../services/storage.dart';
@@ -136,6 +138,28 @@ class AppState extends ChangeNotifier {
   String? _epgUrl;
   bool _epgLoading = false;
 
+  /// EPG'nin son basarili yuklenmesi (hangi liste ve adres icin) ile son deneme.
+  /// Acilista ayni EPG'nin iki kez indirilmesini onler; zamanlayici da kullanir.
+  DateTime? _epgLoadedAt;
+  String? _epgLoadedSid;
+  String? _epgLoadedUrl;
+  DateTime? _epgTriedAt;
+  bool _epgFailed = false;
+
+  /// Kanal listesinin son deneme zamani ve sonucu (otomatik guncelleme icin).
+  DateTime? _listTriedAt;
+  bool _listFailed = false;
+  bool _autoBusy = false;
+  Timer? _refreshTimer;
+
+  /// mpv'ye uygulanan ek secenekler ve uygulamadan onceki degerleri.
+  final Map<String, String> _extraApplied = {};
+  final Map<String, String?> _extraOrig = {};
+
+  /// Kayitli ses aygiti bir kez uygulanir (liste gec dolabilir).
+  bool _deviceApplied = false;
+  StreamSubscription<List<AudioDevice>>? _devSub;
+
   bool _triedAlt = false;
 
   /// Oynatma hizi (film ve dizi); yeni icerikte 1x'e doner.
@@ -211,6 +235,11 @@ class AppState extends ChangeNotifier {
     );
 
     _errSub = player.stream.error.listen(_onPlayerError);
+    _devSub = player.stream.audioDevices.listen((list) {
+      _applySavedDevice(list);
+      notifyListeners();
+    });
+    _applySavedDevice(player.state.audioDevices);
     // Canli yayinda goruntu ilerlemesini izler (takilma bekcisi).
     _posSub = player.stream.position.listen((p) {
       if (p != _lastPos) {
@@ -245,6 +274,9 @@ class AppState extends ChangeNotifier {
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (epg.isNotEmpty) notifyListeners();
     });
+    // Otomatik guncelleme: beş dakikada bir zamani gelen islem var mi bakar.
+    _refreshTimer =
+        Timer.periodic(const Duration(minutes: 5), (_) => _autoRefreshTick());
 
     final id = _storage.activeSourceId;
     final startId = settings.defaultSourceId;
@@ -337,7 +369,11 @@ class AppState extends ChangeNotifier {
     _setChannels(r.channels);
   }
 
-  Future<void> _openSource(PlaylistSource s, {bool useCache = false}) async {
+  Future<void> _openSource(
+    PlaylistSource s, {
+    bool useCache = false,
+    bool manual = false,
+  }) async {
     loading = true;
     error = null;
     notifyListeners();
@@ -359,10 +395,16 @@ class AppState extends ChangeNotifier {
       final (r, cats) = await _fetch(s);
       if (active?.id != s.id) return;
       _applyFetched(s, r, cats);
+      _listTriedAt = DateTime.now();
+      _listFailed = false;
       await _storage.writeCache(s.id, r.channels, _epgUrl);
-      _loadEpg();
+      // Onbellekten acilista EPG zaten indirildiyse ikinci kez indirilmez;
+      // elle yenilemede (manual) her zaman indirilir.
+      _loadEpg(force: manual);
       unawaited(_ensureLoaded());
     } catch (e) {
+      _listTriedAt = DateTime.now();
+      _listFailed = true;
       if (active?.id == s.id) {
         error = gotCache
             ? 'Liste güncellenemedi, kayıtlı liste gösteriliyor'
@@ -404,6 +446,8 @@ class AppState extends ChangeNotifier {
       category = kAll;
       query = '';
       _applyFetched(s, r, cats);
+      _listTriedAt = DateTime.now();
+      _listFailed = false;
       await _storage.writeCache(s.id, r.channels, _epgUrl);
       notifyListeners();
       _loadEpg();
@@ -449,7 +493,59 @@ class AppState extends ChangeNotifier {
 
   Future<void> refresh() async {
     final s = active;
-    if (s != null) await _openSource(s);
+    if (s != null) await _openSource(s, manual: true);
+  }
+
+  // ------------------------------------------------------ Otomatik guncelleme
+
+  /// Zamani gelen otomatik guncellemeyi yapar: once kanal listesi, sonra EPG.
+  /// Oynatmayi, secimi ve ekrandaki hata satirini etkilemez; hata olursa sessizce
+  /// gecilir ve 30 dakika sonra yeniden denenir.
+  Future<void> _autoRefreshTick() async {
+    final s = active;
+    if (s == null || !ready || loading || _autoBusy) return;
+    _autoBusy = true;
+    try {
+      final now = DateTime.now();
+      // Film/dizi kategorilerine bakarken liste yenilenmez (liste yenilenince
+      // yuklenen kategoriler yeniden yuklenir); canli bolume gecince yapilir.
+      final listOk = !lazy || section == ContentType.live;
+      if (listOk &&
+          refreshDue(
+            last: _listTriedAt,
+            now: now,
+            hours: settings.listRefreshHours,
+            lastFailed: _listFailed,
+          )) {
+        await _silentListRefresh(s);
+      }
+      if (active?.id == s.id &&
+          refreshDue(
+            last: _epgTriedAt,
+            now: now,
+            hours: settings.epgRefreshHours,
+            lastFailed: _epgFailed,
+          )) {
+        await _loadEpg(force: true);
+      }
+    } finally {
+      _autoBusy = false;
+    }
+  }
+
+  Future<void> _silentListRefresh(PlaylistSource s) async {
+    _listTriedAt = DateTime.now();
+    try {
+      final (r, cats) = await _fetch(s);
+      if (active?.id != s.id) return;
+      _applyFetched(s, r, cats);
+      await _storage.writeCache(s.id, r.channels, _epgUrl);
+      _listFailed = false;
+      notifyListeners();
+      unawaited(_ensureLoaded());
+    } catch (_) {
+      _listFailed = true;
+    }
   }
 
   // ------------------------------------------------------------------ Ayarlar
@@ -470,7 +566,7 @@ class AppState extends ChangeNotifier {
   /// yayinda etkili olur.
   Future<void> _syncPlayerProps(AppSettings old, AppSettings now) async {
     if (old.hwdec != now.hwdec) {
-      await _setStr('hwdec', now.hwdec.mpvValue);
+      await _setStr('hwdec', now.hwdec.valueFor(windows: Platform.isWindows));
     }
     if (old.netTimeoutSec != now.netTimeoutSec) {
       await _setStr('network-timeout', now.netTimeoutSec.toString());
@@ -487,11 +583,108 @@ class AppState extends ChangeNotifier {
     if (old.subLang != now.subLang) {
       await _setStr('slang', mpvLangList(now.subLang));
     }
-    if (old.bufferProfile != now.bufferProfile) {
-      for (final e in bufferProps(now.bufferProfile).entries) {
+    if (old.bufferProfile != now.bufferProfile ||
+        old.liveRewindMin != now.liveRewindMin) {
+      final base = playbackProps(now.bufferProfile, now.liveRewindMin);
+      for (final e in base.entries) {
         await _setStr(e.key, e.value);
       }
+      // Elle yazilan secenek ayni anahtardaysa yeniden, ustune yazilsin.
+      _extraApplied.removeWhere((k, _) => base.containsKey(k));
     }
+    await _syncExtra(now);
+  }
+
+  /// HDR, kalite, gecis ve elle yazilan guvenli secenekleri mpv'ye uygular.
+  /// Artik istenmeyen secenek, uygulamadan onceki degerine dondurulur (`profile`
+  /// gibi geri alinamayanlar uygulama yeniden acilinca sifirlanir).
+  Future<void> _syncExtra(AppSettings now) async {
+    final want = extraProps(
+      hdr: now.hdrTone,
+      peak: now.targetPeak,
+      quality: now.renderQuality,
+      passthrough: now.passthrough,
+      windows: Platform.isWindows,
+      custom: parseMpvArgs(now.mpvArgs).props,
+    );
+    final base = playbackProps(now.bufferProfile, now.liveRewindMin);
+    for (final k in _extraApplied.keys.toList()) {
+      if (want.containsKey(k)) continue;
+      final orig = base[k] ?? _extraOrig[k];
+      if (orig != null && !kMpvNoRestore.contains(k)) await _setStr(k, orig);
+      _extraApplied.remove(k);
+    }
+    for (final e in want.entries) {
+      if (_extraApplied[e.key] == e.value) continue;
+      if (!_extraOrig.containsKey(e.key)) _extraOrig[e.key] = await _getStr(e.key);
+      await _setStr(e.key, e.value);
+      _extraApplied[e.key] = e.value;
+    }
+  }
+
+  /// Uygulanan ek seceneklerin sayisi (tanilama icin; degerler yazilmaz).
+  int get extraPropCount => _extraApplied.length;
+
+  /// Oynatici ayarlarini varsayilana dondurur (kutuphane ayarlari ve listeler
+  /// korunur). Goruntu rengi ve olcek de sifirlanir.
+  Future<void> resetPlayerSettings() async {
+    await updateSettings(settings.resetPlayer());
+    await resetPicture();
+    await setScaleMode(ScaleMode.fit);
+    try {
+      await player.setAudioDevice(AudioDevice.auto());
+    } catch (_) {}
+  }
+
+  // ---------------------------------------------------------------- Ses aygiti
+
+  /// Sistemdeki ses cikis aygitlari (mpv bildirir; Android'de yalnizca otomatik).
+  List<AudioDevice> get audioDevices => player.state.audioDevices;
+
+  /// Su an secili aygit adi.
+  String get audioDeviceName => player.state.audioDevice.name;
+
+  void _applySavedDevice(List<AudioDevice> list) {
+    final n = settings.audioDevice;
+    if (n == null || _deviceApplied) return;
+    final d = list.where((x) => x.name == n).firstOrNull;
+    if (d == null) return;
+    _deviceApplied = true;
+    unawaited(player.setAudioDevice(d).catchError((Object _) {}));
+  }
+
+  /// Ses cikis aygitini secer; null: sistem varsayilani. Secim kaydedilir.
+  Future<void> setAudioOutput(String? name) async {
+    final AudioDevice? dev = name == null
+        ? AudioDevice.auto()
+        : audioDevices.where((d) => d.name == name).firstOrNull;
+    if (dev == null) return;
+    try {
+      await player.setAudioDevice(dev);
+    } catch (_) {}
+    _deviceApplied = true;
+    await updateSettings(name == null
+        ? settings.copyWith(clearAudioDevice: true)
+        : settings.copyWith(audioDevice: name));
+  }
+
+  // ------------------------------------------------------- Canli geri sarma
+
+  /// Canli yayinda [delta] kadar atlar (geri sarma tamponu aciksa). Ileri atlama
+  /// tamponlanmis verinin sonunda durur; tamponun disina geri atlama sunucu
+  /// izin vermezse yapilmaz.
+  Future<void> seekLive(Duration delta) async {
+    if (current?.type != ContentType.live || settings.liveRewindMin <= 0) return;
+    double? end;
+    if (!delta.isNegative) {
+      end = double.tryParse(await _getStr('demuxer-cache-time') ?? '');
+    }
+    final t = liveSeekTarget(
+      pos: player.state.position,
+      delta: delta,
+      cacheEndSec: end,
+    );
+    if (t != null) await player.seek(t);
   }
 
   /// Acilista otomatik acilacak listeyi belirler (null: kaldirir).
@@ -606,6 +799,13 @@ class AppState extends ChangeNotifier {
     var st = data.settings;
     final keepDefault = settings.defaultSourceId;
     if (keepDefault != null) st = st.copyWith(defaultSourceId: keepDefault);
+    // Ses aygiti ve elle yazilan mpv secenekleri yedege girmez; yerel olanlar korunur.
+    final keepDevice = settings.audioDevice;
+    st = st.copyWith(
+      mpvArgs: settings.mpvArgs,
+      audioDevice: keepDevice,
+      clearAudioDevice: keepDevice == null,
+    );
     await updateSettings(st);
 
     for (final e in data.picture.entries) {
@@ -1019,34 +1219,58 @@ class AppState extends ChangeNotifier {
 
   // ---------------------------------------------------------------------- EPG
 
-  Future<void> _loadEpg() async {
+  Future<void> _loadEpg({bool force = false}) async {
     final url = _epgUrl;
     if (url == null || url.isEmpty || _epgLoading) return;
+    final sid = active?.id;
+    if (!epgNeedsDownload(
+      force: force,
+      loadedAt: _epgLoadedAt,
+      loadedSourceId: _epgLoadedSid,
+      loadedUrl: _epgLoadedUrl,
+      sourceId: sid,
+      url: url,
+      now: DateTime.now(),
+    )) {
+      return;
+    }
     final ids = <String>{
       for (final c in channels)
         if (c.type == ContentType.live && c.tvgId != null && c.tvgId!.isNotEmpty)
           c.tvgId!.toLowerCase(),
     };
     if (ids.isEmpty) return;
-    final sid = active?.id;
     _epgLoading = true;
+    _epgTriedAt = DateTime.now();
+    _epgFailed = false;
     try {
       final data = await EpgService.load(url, ids);
       if (active?.id == sid) {
         _epgRaw = data;
         epg = shiftEpg(data, settings.epgShiftHours);
+        _epgLoadedAt = DateTime.now();
+        _epgLoadedSid = sid;
+        _epgLoadedUrl = url;
         notifyListeners();
       }
     } catch (_) {
       // Yayin akisi zorunlu degil; alinamazsa sessizce gecilir.
+      _epgFailed = true;
     } finally {
       _epgLoading = false;
     }
+    // Indirme surerken liste yenilenip adres degistiyse yeni adres alinir.
+    if (active?.id == sid && _epgUrl != url) unawaited(_loadEpg());
   }
 
   void _clearEpg() {
     _epgRaw = {};
     epg = {};
+    _epgLoadedAt = null;
+    _epgLoadedSid = null;
+    _epgLoadedUrl = null;
+    _epgTriedAt = null;
+    _epgFailed = false;
   }
 
   List<Programme> programmesFor(Channel c) => _programmes(c) ?? const [];
@@ -1756,6 +1980,8 @@ class AppState extends ChangeNotifier {
     _watchdog?.cancel();
     _posSub?.cancel();
     _tick?.cancel();
+    _refreshTimer?.cancel();
+    _devSub?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();
     _doneSub?.cancel();

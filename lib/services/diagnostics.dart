@@ -64,7 +64,12 @@ String buildDiagnosticReport({
         'çözücü=${settings.hwdec.name}, deinterlace=${settings.deinterlace}, '
         'takılma bekçisi=${settings.stallSeconds} sn, ağ zaman aşımı=${settings.netTimeoutSec} sn, '
         'ffmpeg yeniden bağlanma=${settings.ffReconnect}, '
-        'özel User-Agent=${settings.userAgent == null ? 'yok' : 'var'}');
+        'özel User-Agent=${settings.userAgent == null ? 'yok' : 'var'}, '
+        'otomatik güncelleme: EPG=${settings.epgRefreshHours} sa, liste=${settings.listRefreshHours} sa, '
+        'geri sarma=${settings.liveRewindMin} dk, HDR=${settings.hdrTone.name}, '
+        'tepe parlaklık=${settings.targetPeak}, kalite=${settings.renderQuality.name}, '
+        'bit akışı=${settings.passthrough}, ses aygıtı=${settings.audioDevice == null ? 'varsayılan' : 'seçili'}, '
+        'özel mpv satırı=${_mpvLineCount(settings.mpvArgs)}');
 
   final recent = errors.reversed.take(maxErrors).toList();
   b.writeln('Son oynatma hataları (${recent.length}):');
@@ -78,3 +83,9 @@ String buildDiagnosticReport({
   }
   return b.toString();
 }
+
+/// Elle yazilan mpv seceneklerinin satir sayisi (icerik rapora yazilmaz).
+int _mpvLineCount(String raw) => raw
+    .split(RegExp(r'\r?\n'))
+    .where((l) => l.trim().isNotEmpty && !l.trim().startsWith('#'))
+    .length;

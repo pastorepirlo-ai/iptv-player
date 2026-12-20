@@ -53,7 +53,9 @@ String? buildBackup({
   Iterable<UrlMasker> maskers = const [],
 }) {
   final st = Map<String, dynamic>.of(settings.toJson())
-    ..remove('defaultSourceId'); // liste kimligi cihaza ozeldir
+    ..remove('defaultSourceId') // liste kimligi cihaza ozeldir
+    ..remove('audioDevice') // ses aygiti cihaza ozeldir
+    ..remove('mpvArgs'); // elle yazilan metin yedege girmez
   final out = jsonEncode({
     'app': 'dilmurod-iptv',
     'format': kBackupFormat,

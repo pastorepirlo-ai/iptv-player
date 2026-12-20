@@ -314,6 +314,9 @@ class _Overlay extends StatelessWidget {
                   children: [
                     if (app.canZap)
                       _btn(Icons.skip_previous, 'Önceki', () => app.zap(-1)),
+                    if (live && app.settings.liveRewindMin > 0)
+                      _btn(Icons.fast_rewind, '15 sn geri',
+                          () => app.seekLive(const Duration(seconds: -15))),
                     if (!live)
                       _btn(
                           _skipIcon(app.settings.skipSeconds, back: true),
@@ -332,6 +335,9 @@ class _Overlay extends StatelessWidget {
                         size: 52,
                       ),
                     ),
+                    if (live && app.settings.liveRewindMin > 0)
+                      _btn(Icons.fast_forward, '15 sn ileri',
+                          () => app.seekLive(const Duration(seconds: 15))),
                     if (!live)
                       _btn(
                           _skipIcon(app.settings.skipSeconds, back: false),
@@ -378,6 +384,23 @@ class _Overlay extends StatelessWidget {
                               ),
                             ),
                           const Spacer(),
+                          if (live && ch != null && app.settings.liveRewindMin > 0)
+                            if (wide)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white),
+                                onPressed: () => app.reloadStream(),
+                                icon: const Icon(Icons.fiber_manual_record,
+                                    size: 12, color: Colors.redAccent),
+                                label: const Text('Canlıya dön'),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'Canlıya dön',
+                                onPressed: () => app.reloadStream(),
+                                icon: const Icon(Icons.fiber_manual_record,
+                                    size: 18, color: Colors.redAccent),
+                              ),
                           IconButton(
                             color: Colors.white,
                             tooltip: app.sleepAt == null

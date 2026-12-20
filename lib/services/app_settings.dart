@@ -1,10 +1,21 @@
 import 'dart:convert';
 
 import '../models.dart';
+import 'mpv_args.dart';
 import 'play_options.dart';
+import 'refresh_policy.dart';
 
 export 'play_options.dart'
-    show BufferProfile, HwDec, LiveFormat, kNetTimeoutChoices, kStallChoices;
+    show
+        BufferProfile,
+        HdrTone,
+        HwDec,
+        LiveFormat,
+        RenderQuality,
+        kNetTimeoutChoices,
+        kRewindChoices,
+        kStallChoices,
+        kTargetPeakChoices;
 
 /// Ileri/geri atlama suresi secenekleri (saniye).
 const List<int> kSkipChoices = [5, 10, 15, 30, 60];
@@ -41,6 +52,15 @@ class AppSettings {
     this.stallSeconds = 12,
     this.netTimeoutSec = 20,
     this.ffReconnect = true,
+    this.epgRefreshHours = kDefaultEpgRefreshHours,
+    this.listRefreshHours = kDefaultListRefreshHours,
+    this.liveRewindMin = 0,
+    this.hdrTone = HdrTone.auto,
+    this.targetPeak = 0,
+    this.renderQuality = RenderQuality.standard,
+    this.passthrough = false,
+    this.audioDevice,
+    this.mpvArgs = '',
   });
 
   /// Dizide bolum bitince siradaki bolume gec.
@@ -93,6 +113,29 @@ class AppSettings {
   /// ffmpeg'in kendi yeniden baglanmasi (kisa kopmalarda yayini surdurur).
   final bool ffReconnect;
 
+  /// Otomatik guncelleme araliklari (saat; 0: kapali). Uygulama acikken EPG ve
+  /// kanal listesi bu araliklarla kendiliginden yenilenir.
+  final int epgRefreshHours;
+  final int listRefreshHours;
+
+  /// Canli geri sarma tamponu (dakika, bellekte; 0: kapali).
+  final int liveRewindMin;
+
+  /// HDR ton esleme, hedef tepe parlaklik (nits, 0: otomatik) ve isleme kalitesi.
+  final HdrTone hdrTone;
+  final int targetPeak;
+  final RenderQuality renderQuality;
+
+  /// AC-3/E-AC-3/DTS sesi sikistirilmis haliyle alicina gonder (yalnizca Windows).
+  final bool passthrough;
+
+  /// Secili ses cikis aygiti (mpv aygit adi; null: sistem varsayilani). Cihaza
+  /// ozeldir, yedege girmez.
+  final String? audioDevice;
+
+  /// Elle yazilan mpv secenekleri (guvenli liste, [parseMpvArgs]). Yedege girmez.
+  final String mpvArgs;
+
   AppSettings copyWith({
     bool? autoPlayNext,
     int? skipSeconds,
@@ -116,6 +159,16 @@ class AppSettings {
     int? stallSeconds,
     int? netTimeoutSec,
     bool? ffReconnect,
+    int? epgRefreshHours,
+    int? listRefreshHours,
+    int? liveRewindMin,
+    HdrTone? hdrTone,
+    int? targetPeak,
+    RenderQuality? renderQuality,
+    bool? passthrough,
+    String? audioDevice,
+    bool clearAudioDevice = false,
+    String? mpvArgs,
   }) =>
       AppSettings(
         autoPlayNext: autoPlayNext ?? this.autoPlayNext,
@@ -137,6 +190,29 @@ class AppSettings {
         stallSeconds: stallSeconds ?? this.stallSeconds,
         netTimeoutSec: netTimeoutSec ?? this.netTimeoutSec,
         ffReconnect: ffReconnect ?? this.ffReconnect,
+        epgRefreshHours: epgRefreshHours ?? this.epgRefreshHours,
+        listRefreshHours: listRefreshHours ?? this.listRefreshHours,
+        liveRewindMin: liveRewindMin ?? this.liveRewindMin,
+        hdrTone: hdrTone ?? this.hdrTone,
+        targetPeak: targetPeak ?? this.targetPeak,
+        renderQuality: renderQuality ?? this.renderQuality,
+        passthrough: passthrough ?? this.passthrough,
+        audioDevice: clearAudioDevice ? null : (audioDevice ?? this.audioDevice),
+        mpvArgs: mpvArgs ?? this.mpvArgs,
+      );
+
+  /// Yalnizca OYNATICI ayarlarini varsayilana dondurur; kutuphane ayarlari
+  /// (dil, EPG kaydirma, acilis bolumu, otomatik guncelleme) korunur.
+  AppSettings resetPlayer() => AppSettings(
+        autoPlayNext: autoPlayNext,
+        skipSeconds: skipSeconds,
+        startSection: startSection,
+        defaultSourceId: defaultSourceId,
+        epgShiftHours: epgShiftHours,
+        audioLang: audioLang,
+        subLang: subLang,
+        epgRefreshHours: epgRefreshHours,
+        listRefreshHours: listRefreshHours,
       );
 
   Map<String, dynamic> toJson() => {
@@ -158,9 +234,29 @@ class AppSettings {
         'stallSeconds': stallSeconds,
         'netTimeoutSec': netTimeoutSec,
         'ffReconnect': ffReconnect,
+        'epgRefreshHours': epgRefreshHours,
+        'listRefreshHours': listRefreshHours,
+        'liveRewindMin': liveRewindMin,
+        'hdrTone': hdrTone.name,
+        'targetPeak': targetPeak,
+        'renderQuality': renderQuality.name,
+        'passthrough': passthrough,
+        'audioDevice': audioDevice,
+        'mpvArgs': mpvArgs,
       };
 
   String encode() => jsonEncode(toJson());
+
+  /// Ses aygiti adi: bos degil, en cok 200 karakter, kontrol karakteri yok.
+  static String? _cleanDevice(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    if (t.isEmpty || t.length > 200) return null;
+    for (final r in t.runes) {
+      if (r < 0x20 || r == 0x7f) return null;
+    }
+    return t;
+  }
 
   static int _clampInt(Object? v, int lo, int hi, int fallback) =>
       v is int && v >= lo && v <= hi ? v : fallback;
@@ -216,6 +312,26 @@ class AppSettings {
                 ? j['netTimeoutSec'] as int
                 : d.netTimeoutSec,
         ffReconnect: ff is bool ? ff : d.ffReconnect,
+        epgRefreshHours: validRefreshHours(j['epgRefreshHours'], d.epgRefreshHours),
+        listRefreshHours: validRefreshHours(j['listRefreshHours'], d.listRefreshHours),
+        liveRewindMin:
+            j['liveRewindMin'] is int && kRewindChoices.contains(j['liveRewindMin'])
+                ? j['liveRewindMin'] as int
+                : d.liveRewindMin,
+        hdrTone: HdrTone.values.where((t) => t.name == j['hdrTone']).firstOrNull ??
+            d.hdrTone,
+        targetPeak:
+            j['targetPeak'] is int && kTargetPeakChoices.contains(j['targetPeak'])
+                ? j['targetPeak'] as int
+                : d.targetPeak,
+        renderQuality:
+            RenderQuality.values.where((t) => t.name == j['renderQuality']).firstOrNull ??
+                d.renderQuality,
+        passthrough: j['passthrough'] is bool ? j['passthrough'] as bool : d.passthrough,
+        audioDevice: _cleanDevice(j['audioDevice']),
+        mpvArgs: j['mpvArgs'] is String && (j['mpvArgs'] as String).length <= kMpvArgMaxChars
+            ? j['mpvArgs'] as String
+            : d.mpvArgs,
       );
     } catch (_) {
       return d;

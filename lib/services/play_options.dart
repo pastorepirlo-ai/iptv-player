@@ -19,19 +19,34 @@ enum LiveFormat {
 
 /// Video cozucu. [auto] cihazin donanim cozucusu; [copy] donanim cozucu ama
 /// goruntu islemciye kopyalanir (bazi cihazlarda donma ve bozulmayi giderir);
-/// [software] yalnizca islemci.
+/// [software] yalnizca islemci. Son uc secenek yalnizca Windows'ta sunulur.
 enum HwDec {
   auto('Otomatik', 'Cihazın donanım çözücüsü', 'auto-safe'),
   copy('Uyumlu', 'Donanım çözücü, görüntü kopyalanarak (donma ve bozulmada dene)', 'auto-copy'),
-  software('Yazılım', 'Yalnızca işlemci (güçlü cihaz gerekir)', 'no');
+  software('Yazılım', 'Yalnızca işlemci (güçlü cihaz gerekir)', 'no'),
+  d3d11('D3D11VA', 'Windows\'ta doğrudan D3D11VA çözücüsü', 'd3d11va', windowsOnly: true),
+  nvdec('NVIDIA NVDEC', 'Yalnızca NVIDIA ekran kartında', 'nvdec', windowsOnly: true),
+  nvdecCopy('NVDEC Copy', 'NVIDIA, görüntü kopyalanarak (NVDEC sorun çıkarırsa)', 'nvdec-copy',
+      windowsOnly: true);
 
-  const HwDec(this.label, this.hint, this.mpvValue);
+  const HwDec(this.label, this.hint, this.mpvValue, {this.windowsOnly = false});
 
   final String label;
   final String hint;
 
   /// mpv `hwdec` degeri.
   final String mpvValue;
+
+  /// Yalnizca Windows'ta gecerli (Android'de [auto] kullanilir).
+  final bool windowsOnly;
+
+  /// Bu platformda mpv'ye verilecek deger.
+  String valueFor({required bool windows}) =>
+      windowsOnly && !windows ? HwDec.auto.mpvValue : mpvValue;
+
+  /// Bu platformda sunulan secenekler.
+  static List<HwDec> choices({required bool windows}) =>
+      [for (final h in values) if (windows || !h.windowsOnly) h];
 }
 
 /// Takilma bekcisi secenekleri (saniye; 0 kapali).
@@ -189,6 +204,106 @@ Map<String, String> bufferProps(BufferProfile p) {
   }
 }
 
+/// Canli geri sarma tamponu secenekleri (dakika). 0: kapali.
+const List<int> kRewindChoices = [0, 2, 5];
+
+/// Bir dakikalik yayin icin ayrilan geri tampon (MiB). Bellekte tutulur; kabaca
+/// 5-8 Mb/sn'lik bir yayina denk gelir.
+const int kRewindMibPerMin = 60;
+
+String rewindLabel(int minutes) => minutes <= 0 ? 'Kapalı' : '~$minutes dk (bellekte)';
+
+/// Yayin tamponu profili ile canli geri sarma tamponunun birlesik mpv degerleri.
+/// Geri sarma aciksa geri tampon [minutes] x [kRewindMibPerMin] MiB olur ve
+/// onbellekte atlama (seekable cache) acilir; kapaliysa mpv'nin otomatigi.
+Map<String, String> playbackProps(BufferProfile p, int minutes) {
+  final m = Map<String, String>.of(bufferProps(p));
+  if (minutes > 0) {
+    final back = minutes * kRewindMibPerMin;
+    m['demuxer-max-back-bytes'] = '${back}MiB';
+    m['demuxer-seekable-cache'] = 'yes';
+  } else {
+    m['demuxer-seekable-cache'] = 'auto';
+  }
+  return m;
+}
+
+/// Canli yayinda geri/ileri atlama hedefi. [pos]: simdiki konum, [delta]:
+/// atlama (negatif geri), [cacheEndSec]: tamponlanmis verinin bitis zamani
+/// (mpv `demuxer-cache-time`, saniye; bilinmiyorsa null). Geri atlama 0'dan
+/// asagi inmez. Ileri atlama tamponun bitisinin 2 sn gerisinde durur; atlanacak
+/// yer yoksa (zaten canliya yakinsin) null doner.
+Duration? liveSeekTarget({
+  required Duration pos,
+  required Duration delta,
+  double? cacheEndSec,
+}) {
+  if (delta.isNegative) {
+    final t = pos + delta;
+    return t < Duration.zero ? Duration.zero : t;
+  }
+  if (cacheEndSec == null || cacheEndSec <= 0) return null;
+  final limit = Duration(milliseconds: ((cacheEndSec - 2) * 1000).round());
+  if (pos >= limit) return null;
+  final t = pos + delta;
+  return t > limit ? limit : t;
+}
+
+/// HDR ton esleme algoritmasi (mpv `tone-mapping`).
+enum HdrTone {
+  auto('Otomatik', 'auto'),
+  hable('Hable', 'hable'),
+  mobius('Mobius', 'mobius'),
+  bt2446a('BT.2446a', 'bt.2446a');
+
+  const HdrTone(this.label, this.mpvValue);
+
+  final String label;
+  final String mpvValue;
+}
+
+/// Hedef ekran tepe parlakligi secenekleri (nits). 0: otomatik.
+const List<int> kTargetPeakChoices = [0, 100, 200, 400, 600, 800, 1000];
+
+String peakLabel(int nits) => nits <= 0 ? 'Otomatik' : '$nits nits';
+
+/// Goruntu isleme kalitesi. [high]: daha keskin olcekleme (daha cok GPU).
+enum RenderQuality {
+  standard('Varsayılan'),
+  high('Kalite (daha keskin ölçekleme)');
+
+  const RenderQuality(this.label);
+
+  final String label;
+}
+
+/// Sesi AC-3/E-AC-3/DTS olarak sikistirilmis haliyle alicina gondeririz
+/// (yalnizca Windows). mpv `audio-spdif` degeri.
+const String kPassthroughCodecs = 'ac3,eac3,dts';
+
+/// Yapisal ayarlardan (HDR, kalite, gecis) ve elle yazilan guvenli seceneklerden
+/// (`custom`) olusan EK mpv degerleri. Elle yazilan, ayni secenekte onceliklidir.
+/// Bu haritada olmayan bir secenek mpv'nin kendi varsayilaninda kalir.
+Map<String, String> extraProps({
+  required HdrTone hdr,
+  required int peak,
+  required RenderQuality quality,
+  required bool passthrough,
+  required bool windows,
+  Map<String, String> custom = const {},
+}) {
+  final m = <String, String>{};
+  if (hdr != HdrTone.auto) m['tone-mapping'] = hdr.mpvValue;
+  if (peak > 0) m['target-peak'] = '$peak';
+  if (quality == RenderQuality.high) {
+    m['scale'] = 'ewa_lanczossharp';
+    m['cscale'] = 'ewa_lanczossharp';
+  }
+  if (passthrough && windows) m['audio-spdif'] = kPassthroughCodecs;
+  m.addAll(custom);
+  return m;
+}
+
 /// Varsayilan ses/altyazi dili secenekleri: ayar anahtari -> gosterilen ad.
 const Map<String, String> kLangChoices = {
   'tur': 'Türkçe',
@@ -298,7 +413,38 @@ List<String> statsLines(Map<String, String> p) {
   final cache = double.tryParse(v('demuxer-cache-duration') ?? '');
   if (cache != null) out.add('Tamponda: ${cache.toStringAsFixed(1)} sn');
 
+  final speed = double.tryParse(v('cache-speed') ?? '');
+  if (speed != null && speed > 0) {
+    // mpv bayt/sn verir.
+    out.add('Ağ hızı: ${(speed * 8 / 1e6).toStringAsFixed(2)} Mb/sn');
+  }
+
+  final limits = [
+    if (v('cache-secs') != null) 'önbellek ${_secs(v('cache-secs')!)}',
+    if (v('demuxer-readahead-secs') != null) 'önceden ${_secs(v('demuxer-readahead-secs')!)}',
+    if (v('demuxer-max-bytes') != null) 'ileri ${mibLabel(v('demuxer-max-bytes')!)}',
+    if (v('demuxer-max-back-bytes') != null) 'geri ${mibLabel(v('demuxer-max-back-bytes')!)}',
+  ];
+  if (limits.isNotEmpty) out.add('Tampon sınırı: ${limits.join(' · ')}');
+
   return out;
+}
+
+/// mpv'nin saniye degerini ("60", "1e+09") kisa gosterir; cok buyukse "sınırsız".
+String _secs(String raw) {
+  final n = double.tryParse(raw);
+  if (n == null) return raw;
+  if (n >= 100000) return 'sınırsız';
+  return n == n.roundToDouble() ? '${n.round()} sn' : '${n.toStringAsFixed(1)} sn';
+}
+
+/// mpv'nin bayt degerini ("314572800") MiB olarak gosterir; sayi degilse
+/// oldugu gibi dondurur.
+String mibLabel(String raw) {
+  final n = int.tryParse(raw);
+  if (n == null) return raw;
+  final mib = n / (1024 * 1024);
+  return mib >= 10 ? '${mib.round()} MiB' : '${mib.toStringAsFixed(1)} MiB';
 }
 
 /// [statsLines] icin okunacak mpv ozellikleri.
@@ -314,4 +460,9 @@ const List<String> kStatsProps = [
   'frame-drop-count',
   'decoder-frame-drop-count',
   'demuxer-cache-duration',
+  'cache-speed',
+  'cache-secs',
+  'demuxer-readahead-secs',
+  'demuxer-max-bytes',
+  'demuxer-max-back-bytes',
 ];
