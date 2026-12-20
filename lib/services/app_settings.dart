@@ -49,6 +49,7 @@ class AppSettings {
     this.epgShiftHours = 0,
     this.hwdec = HwDec.auto,
     this.deinterlace = false,
+    this.renderFit = false,
     this.audioLang,
     this.subLang,
     this.stallSeconds = kDefaultStallSeconds,
@@ -102,6 +103,9 @@ class AppSettings {
 
   /// Goruntu serit (deinterlace) filtresi.
   final bool deinterlace;
+
+  /// Windows, deneysel: mpv goruntuyu ekrandaki boyutta cizer (varsayilan kapali).
+  final bool renderFit;
 
   /// Varsayilan ses ve altyazi dili ([kLangChoices] anahtari, null: otomatik).
   final String? audioLang;
@@ -160,6 +164,7 @@ class AppSettings {
     int? epgShiftHours,
     HwDec? hwdec,
     bool? deinterlace,
+    bool? renderFit,
     String? audioLang,
     bool clearAudioLang = false,
     String? subLang,
@@ -194,6 +199,7 @@ class AppSettings {
         epgShiftHours: epgShiftHours ?? this.epgShiftHours,
         hwdec: hwdec ?? this.hwdec,
         deinterlace: deinterlace ?? this.deinterlace,
+        renderFit: renderFit ?? this.renderFit,
         audioLang: clearAudioLang ? null : (audioLang ?? this.audioLang),
         subLang: clearSubLang ? null : (subLang ?? this.subLang),
         stallSeconds: stallSeconds ?? this.stallSeconds,
@@ -239,6 +245,7 @@ class AppSettings {
         'epgShiftHours': epgShiftHours,
         'hwdec': hwdec.name,
         'deinterlace': deinterlace,
+        'renderFit': renderFit,
         'audioLang': audioLang,
         'subLang': subLang,
         'stallSeconds': stallSeconds,
@@ -292,6 +299,7 @@ class AppSettings {
       final legacySw = j['softwareDecode'];
       final ff = j['ffReconnect'];
       final di = j['deinterlace'];
+      final rf = j['renderFit'];
       return AppSettings(
         autoPlayNext: auto is bool ? auto : d.autoPlayNext,
         skipSeconds: skip is int && kSkipChoices.contains(skip) ? skip : d.skipSeconds,
@@ -312,6 +320,7 @@ class AppSettings {
             _clampInt(j['epgShiftHours'], kMinEpgShift, kMaxEpgShift, d.epgShiftHours),
         hwdec: HwDec.fromName(hw) ?? (legacySw == true ? HwDec.software : d.hwdec),
         deinterlace: di is bool ? di : d.deinterlace,
+        renderFit: rf is bool ? rf : d.renderFit,
         audioLang: validLang(j['audioLang']),
         subLang: validLang(j['subLang']),
         stallSeconds: j['stallSeconds'] is int && kStallChoices.contains(j['stallSeconds'])

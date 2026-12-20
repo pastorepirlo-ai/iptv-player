@@ -259,6 +259,17 @@ class PlayerExtraSettings extends StatelessWidget {
           value: s.deinterlace,
           onChanged: (v) => app.updateSettings(s.copyWith(deinterlace: v)),
         ),
+        if (Platform.isWindows)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Görüntüyü ekran boyutunda çiz (deneysel)'),
+            subtitle: const Text(
+              'Büyük ekranda bulanıklığı azaltmayı dener. Kasma ya da donma olursa kapat. '
+              'Kanal ya da pencere boyutu değişince etkili olur.',
+            ),
+            value: s.renderFit,
+            onChanged: (v) => app.updateSettings(s.copyWith(renderFit: v)),
+          ),
         const Divider(height: 32),
         const Text('HDR ve görüntü kalitesi', style: _heading),
         const SizedBox(height: 8),

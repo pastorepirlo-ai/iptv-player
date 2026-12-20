@@ -8,6 +8,12 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.20', '2026-12-21', [
+    'Windows: kanal ya da kategori değişirken oluşan kasma ve uygulamadan atılma ihtimaline karşı iki önlem: '
+        '(1) 0.3.19\'daki "görüntüyü ekran boyutunda çiz" özelliği artık varsayılan kapalı ve Ayarlar → Oynatıcı\'da '
+        '"deneysel" bir anahtar. (2) Görüntü kalitesi bir kez tekrar "Varsayılan" yapıldı; "Kalite" seçeneği ağır '
+        'bir ölçekleyici kullanıyor. İkisini de isteyen Ayarlar\'dan açabilir.',
+  ]),
   ChangelogEntry('0.3.19', '2026-12-21', [
     'Windows: büyük ekranda bulanıklık giderildi. Video kendi boyutunda çizilip ekrana Flutter tarafından '
         'büyütülüyor ya da küçültülüyordu (ör. 4K yayın dizüstü ekranında). Artık görüntü kalitesi "Kalite" iken '

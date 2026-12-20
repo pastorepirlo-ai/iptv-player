@@ -2777,7 +2777,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   RenderSize? _renderApplied;
 
   /// Oynatici alaninin fiziksel piksel boyutu (arayuz bildirir). Yalnizca
-  /// Windows'ta ve goruntu kalitesi "Kalite" iken cizim boyutu degisir.
+  /// Windows'ta ve "Goruntuyu ekran boyutunda ciz" (deneysel) acikken cizim
+  /// boyutu degisir.
   void updateRenderBox(double wPx, double hPx) {
     if (!Platform.isWindows || !wPx.isFinite || !hPx.isFinite) return;
     if ((wPx - _boxW).abs() < 2 && (hPx - _boxH).abs() < 2) return;
@@ -2808,7 +2809,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _applyRenderSize() async {
     try {
-      final want = settings.renderQuality == RenderQuality.high
+      final want = settings.renderFit
           ? renderSizeFor(
               videoW: player.state.width ?? 0,
               videoH: player.state.height ?? 0,
