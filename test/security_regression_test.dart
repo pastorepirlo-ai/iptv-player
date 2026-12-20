@@ -18,7 +18,8 @@ List<String> _hits(RegExp re) {
     for (var i = 0; i < lines.length; i++) {
       final t = lines[i].trimLeft();
       if (t.startsWith('//')) continue; // yorum satiri
-      if (re.hasMatch(lines[i])) out.add('${f.path}:${i + 1}');
+      // Windows'ta yol ayiraci ters bolu olur; sonuclar her yerde ayni gorunsun.
+      if (re.hasMatch(lines[i])) out.add('${f.path.replaceAll('\\', '/')}:${i + 1}');
     }
   }
   return out;

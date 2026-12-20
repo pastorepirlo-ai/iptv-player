@@ -61,11 +61,19 @@ void main() {
     );
   }
 
-  test('desteklenmeyen platformda hicbir sey yapmaz', () async {
-    final c = make(platform: null, digest: good);
-    await c.check();
-    expect(c.phase, UpdatePhase.idle);
-  });
+  // Denetleyici platformu bilmiyorsa calistigi sistemden okur; Windows ve Android
+  // konaklarinda "desteklenmeyen platform" durumu kurulamaz (Linux'ta sinanir).
+  test(
+    'desteklenmeyen platformda hicbir sey yapmaz',
+    () async {
+      final c = make(platform: null, digest: good);
+      await c.check();
+      expect(c.phase, UpdatePhase.idle);
+    },
+    skip: currentUpdatePlatform() != null
+        ? 'Bu konakta guncelleme platformu destekli'
+        : false,
+  );
 
   test('yeni surum bulunur ve dosya secilir', () async {
     final c = make(digest: good);
