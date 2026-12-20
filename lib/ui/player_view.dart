@@ -143,7 +143,7 @@ class _PlayerViewState extends State<PlayerView> {
                                     horizontal: 10, vertical: 6),
                                 child: Text(
                                   'Yeniden bağlanılıyor '
-                                  '${app.reconnectAttempt}/${app.settings.reconnectTries}',
+                                  '${app.reconnectAttempt}/${app.effectiveTries}',
                                   style: const TextStyle(
                                       color: Colors.white, fontSize: 13),
                                 ),

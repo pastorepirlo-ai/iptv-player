@@ -69,7 +69,8 @@ String buildDiagnosticReport({
         'geri sarma=${settings.liveRewindMin} dk, HDR=${settings.hdrTone.name}, '
         'tepe parlaklık=${settings.targetPeak}, kalite=${settings.renderQuality.name}, '
         'bit akışı=${settings.passthrough}, ses aygıtı=${settings.audioDevice == null ? 'varsayılan' : 'seçili'}, '
-        'özel mpv satırı=${_mpvLineCount(settings.mpvArgs)}');
+        'özel mpv satırı=${_mpvLineCount(settings.mpvArgs)}, '
+        'oynatma modu=${settings.playMode.name}');
 
   final recent = errors.reversed.take(maxErrors).toList();
   b.writeln('Son oynatma hataları (${recent.length}):');

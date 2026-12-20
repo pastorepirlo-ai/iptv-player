@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -21,6 +23,7 @@ import '../services/live_cats.dart';
 import '../services/m3u_parser.dart';
 import '../services/mpv_args.dart';
 import '../services/play_options.dart';
+import '../services/playback_policy.dart';
 import '../services/refresh_policy.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
@@ -63,7 +66,7 @@ enum ScaleMode { fit, fill, stretch, r169, r43 }
 
 typedef LazyCats = Map<ContentType, List<LazyCat>>;
 
-class AppState extends ChangeNotifier {
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final Storage _storage = Storage();
 
   late final Player player = Player();
@@ -156,6 +159,15 @@ class AppState extends ChangeNotifier {
   final Map<String, String> _extraApplied = {};
   final Map<String, String?> _extraOrig = {};
 
+  /// Oynatma politikasi: otomatik mod arabellek kademesi, cozucu yedek kademesi
+  /// (yalnizca bu oturum; ayara yazilmaz), cozucu kaynakli takilma kayitlari.
+  final AdaptiveBuffer _adapt = AdaptiveBuffer();
+  int _hwLevel = 0;
+  final List<DateTime> _decoderFreezes = [];
+  bool _handlingStall = false;
+  int _offlineWaits = 0;
+  DateTime? _hiddenAt;
+
   /// Kayitli ses aygiti bir kez uygulanir (liste gec dolabilir).
   bool _deviceApplied = false;
   StreamSubscription<List<AudioDevice>>? _devSub;
@@ -220,6 +232,9 @@ class AppState extends ChangeNotifier {
     sources = await _storage.loadSources();
     _tmdbKey = await _storage.readTmdbKey();
     await _checkUpdateResult();
+    WidgetsBinding.instance.addObserver(this);
+    _adapt.setMaxLevel(
+        Platform.isWindows ? kAdaptMaxLevelWindows : kAdaptMaxLevelAndroid);
     volume = _storage.volume;
     await player.setVolume(volume);
     picture = _storage.loadPicture();
@@ -263,6 +278,7 @@ class AppState extends ChangeNotifier {
       if (!done) return;
       if (current?.type == ContentType.live) {
         _logPlayerError('Yayın kesildi');
+        _noteTrouble(DateTime.now());
         _scheduleReconnect();
         return;
       }
@@ -566,10 +582,9 @@ class AppState extends ChangeNotifier {
   /// yayinda etkili olur.
   Future<void> _syncPlayerProps(AppSettings old, AppSettings now) async {
     if (old.hwdec != now.hwdec) {
+      _hwLevel = 0;
+      _decoderFreezes.clear();
       await _setStr('hwdec', now.hwdec.valueFor(windows: Platform.isWindows));
-    }
-    if (old.netTimeoutSec != now.netTimeoutSec) {
-      await _setStr('network-timeout', now.netTimeoutSec.toString());
     }
     if (old.ffReconnect != now.ffReconnect) {
       await _setStr('stream-lavf-o', now.ffReconnect ? kFfReconnectOpts : '');
@@ -583,16 +598,103 @@ class AppState extends ChangeNotifier {
     if (old.subLang != now.subLang) {
       await _setStr('slang', mpvLangList(now.subLang));
     }
-    if (old.bufferProfile != now.bufferProfile ||
-        old.liveRewindMin != now.liveRewindMin) {
-      final base = playbackProps(now.bufferProfile, now.liveRewindMin);
-      for (final e in base.entries) {
-        await _setStr(e.key, e.value);
-      }
-      // Elle yazilan secenek ayni anahtardaysa yeniden, ustune yazilsin.
-      _extraApplied.removeWhere((k, _) => base.containsKey(k));
+    if (old.playMode != now.playMode ||
+        old.bufferProfile != now.bufferProfile ||
+        old.liveRewindMin != now.liveRewindMin ||
+        old.netTimeoutSec != now.netTimeoutSec) {
+      await _applyBuffer();
     }
     await _syncExtra(now);
+  }
+
+  // ------------------------------------------------------- Oynatma politikasi
+
+  /// Mod ve elle ayarlardan gecerli oynatma degerleri.
+  EffectivePlayback get _eff => effectivePlayback(
+        mode: settings.playMode,
+        manualBuffer: settings.bufferProfile,
+        manualStall: settings.stallSeconds,
+        manualNetTimeout: settings.netTimeoutSec,
+        manualTries: settings.reconnectTries,
+        level: _adapt.level,
+      );
+
+  /// Arayuzde "1/N" gostermek icin gecerli yeniden deneme sayisi.
+  int get effectiveTries => _eff.reconnectTries;
+
+  /// Istatistik kutusu icin mod satiri.
+  String get modeStatsLine => modeLine(
+        settings.playMode,
+        level: _adapt.level,
+        hwdecNow: hwAt(hwLadder(settings.hwdec, windows: Platform.isWindows), _hwLevel),
+        hwLevel: _hwLevel,
+      );
+
+  /// Arabellek, onbellek bekleme ve ag zaman asimi degerlerini mpv'ye yazar.
+  Future<void> _applyBuffer() async {
+    final e = _eff;
+    final m = withRewind(e.buffer, settings.liveRewindMin);
+    for (final x in m.entries) {
+      await _setStr(x.key, x.value);
+    }
+    await _setStr('network-timeout', e.netTimeoutSec.toString());
+    // Elle yazilan secenek ayni anahtardaysa yeniden, ustune yazilsin.
+    _extraApplied.removeWhere((k, _) => m.containsKey(k));
+    final custom = parseMpvArgs(settings.mpvArgs).props;
+    for (final k in custom.keys) {
+      if (m.containsKey(k)) {
+        await _setStr(k, custom[k]!);
+        _extraApplied[k] = custom[k]!;
+      }
+    }
+  }
+
+  /// Ag kaynakli sorun (takilma, kopma): otomatik modda arabellek buyur.
+  void _noteTrouble(DateTime now) {
+    if (_adapt.onTrouble(now) && settings.playMode == PlayMode.auto) {
+      unawaited(_applyBuffer());
+    }
+  }
+
+  /// Sakin gecen surede otomatik mod arabellegi bir kademe kucultur.
+  void _tickAdaptive() {
+    if (_adapt.tick(DateTime.now()) && settings.playMode == PlayMode.auto) {
+      unawaited(_applyBuffer());
+    }
+  }
+
+  Future<void> _resetHwFallback() async {
+    if (_hwLevel == 0) return;
+    _hwLevel = 0;
+    _decoderFreezes.clear();
+    await _setStr('hwdec', settings.hwdec.valueFor(windows: Platform.isWindows));
+  }
+
+  // ----------------------------------------------------------- Yasam dongusu
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _hiddenAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final at = _hiddenAt;
+      _hiddenAt = null;
+      if (at != null) _onResumed(DateTime.now().difference(at));
+    }
+  }
+
+  void _onResumed(Duration away) {
+    // Uyku ya da arka plan suresi takilma sayilmasin.
+    _lastAdvance = DateTime.now();
+    final c = current;
+    if (c == null || c.type != ContentType.live) return;
+    if (shouldRefreshOnResume(
+      away: away,
+      android: Platform.isAndroid,
+      playing: player.state.playing,
+    )) {
+      unawaited(reloadStream());
+    }
   }
 
   /// HDR, kalite, gecis ve elle yazilan guvenli secenekleri mpv'ye uygular.
@@ -607,7 +709,7 @@ class AppState extends ChangeNotifier {
       windows: Platform.isWindows,
       custom: parseMpvArgs(now.mpvArgs).props,
     );
-    final base = playbackProps(now.bufferProfile, now.liveRewindMin);
+    final base = withRewind(_eff.buffer, now.liveRewindMin);
     for (final k in _extraApplied.keys.toList()) {
       if (want.containsKey(k)) continue;
       final orig = base[k] ?? _extraOrig[k];
@@ -629,6 +731,7 @@ class AppState extends ChangeNotifier {
   /// korunur). Goruntu rengi ve olcek de sifirlanir.
   Future<void> resetPlayerSettings() async {
     await updateSettings(settings.resetPlayer());
+    await _resetHwFallback();
     await resetPicture();
     await setScaleMode(ScaleMode.fit);
     try {
@@ -1585,6 +1688,7 @@ class AppState extends ChangeNotifier {
     if (current?.key != c.key) _flushProgress(markWatched: true);
     if (!auto && !alt) {
       _reconnectUsed = 0;
+      _offlineWaits = 0;
       _reconnectTimer?.cancel();
       reconnecting = false;
       reconnectWaiting = false;
@@ -1672,8 +1776,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Canli yayin koptuysa, ayarlardaki sinira kadar kisa beklemeyle yeniden
-  /// dener. Zamanlama yapildiysa true doner.
+  /// Canli yayin koptuysa, gecerli deneme sinirina kadar KADEMELI beklemeyle
+  /// (ilk bekleme ayardaki sure, sonrakiler iki kati, en cok 20 sn) yeniden dener.
+  /// Zamanlama yapildiysa true doner.
   bool _scheduleReconnect() {
     final c = current;
     if (c == null ||
@@ -1681,7 +1786,7 @@ class AppState extends ChangeNotifier {
           enabled: settings.autoReconnect,
           live: c.type == ContentType.live,
           used: _reconnectUsed,
-          max: settings.reconnectTries,
+          max: _eff.reconnectTries,
         )) {
       return false;
     }
@@ -1690,46 +1795,123 @@ class AppState extends ChangeNotifier {
     reconnectWaiting = true;
     _stableTimer?.cancel();
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(Duration(seconds: settings.reconnectDelaySec), () {
-      reconnectWaiting = false;
-      final cur = current;
-      if (cur == null || cur.key != c.key) {
-        reconnecting = false;
-        notifyListeners();
-        return;
-      }
-      reconnectCount++;
-      // Otomatik biciminde 2., 4. ... denemede diger adres (TS <-> HLS) denenir.
-      final useAlt = useAltOnReconnect(
-        format: settings.liveFormat,
-        hasAlt: cur.altUrl != null,
-        attempt: _reconnectUsed,
-      );
-      unawaited(play(cur, auto: true, alt: useAlt));
-    });
+    final delay = reconnectBackoff(settings.reconnectDelaySec, _reconnectUsed);
+    _reconnectTimer = Timer(delay, () => unawaited(_reconnectNow(c)));
     notifyListeners();
     return true;
   }
 
-  /// Canli yayinda konum [AppSettings.stallSeconds] suredir ilerlemiyorsa
-  /// (baglanti sessizce takildi) yayini yeniden baglar. Kullanici yayini
-  /// duraklattiysa karismaz.
+  /// Bekleme bitti: once agin var olup olmadigina bakar (DNS cozumu; saglayiciya
+  /// baglanilmaz). Ag yoksa deneme hakki harcamadan 10 sn arayla en cok 3 dk
+  /// bekler; ag donunce yeniden baglanir.
+  Future<void> _reconnectNow(Channel c) async {
+    var cur = current;
+    if (cur == null || cur.key != c.key) {
+      reconnecting = false;
+      reconnectWaiting = false;
+      notifyListeners();
+      return;
+    }
+    if (!await _networkReachable(cur.url)) {
+      cur = current;
+      if (cur == null || cur.key != c.key) {
+        reconnecting = false;
+        reconnectWaiting = false;
+        notifyListeners();
+        return;
+      }
+      if (_offlineWaits < kMaxOfflineWaits) {
+        // Ag yokken deneme hakki harcanmaz ([_reconnectUsed] degismez).
+        _offlineWaits++;
+        _reconnectTimer = Timer(kOfflineRecheck, () => unawaited(_reconnectNow(c)));
+        notifyListeners();
+        return;
+      }
+      reconnecting = false;
+      reconnectWaiting = false;
+      playerError = 'Ağ bağlantısı yok';
+      notifyListeners();
+      unawaited(player.pause());
+      return;
+    }
+    _offlineWaits = 0;
+    reconnectWaiting = false;
+    reconnectCount++;
+    // Otomatik biciminde 2., 4. ... denemede diger adres (TS <-> HLS) denenir.
+    final useAlt = useAltOnReconnect(
+      format: settings.liveFormat,
+      hasAlt: cur.altUrl != null,
+      attempt: _reconnectUsed,
+    );
+    unawaited(play(cur, auto: true, alt: useAlt));
+  }
+
+  /// Saglayici adresinin sunucu adi cozulebiliyor mu (ag var mi). Hata ya da
+  /// 3 sn zaman asiminda "yok" sayilir; adres okunamazsa "var" sayilir.
+  Future<bool> _networkReachable(String url) async {
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (host.isEmpty) return true;
+    try {
+      final r =
+          await InternetAddress.lookup(host).timeout(const Duration(seconds: 3));
+      return r.isNotEmpty;
+    } on SocketException {
+      return false;
+    } on TimeoutException {
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Canli yayinda konum gecerli takilma suresi kadar ilerlemiyorsa (baglanti
+  /// sessizce takildi ya da cozucu dondu) sebebini siniflandirip yayini yeniden
+  /// baglar. Kullanici yayini duraklattiysa karismaz.
   void _checkStall() {
+    _tickAdaptive();
     final c = current;
     if (c == null || c.type != ContentType.live) return;
-    if (!settings.autoReconnect || reconnectWaiting) return;
+    if (!settings.autoReconnect || reconnectWaiting || _handlingStall) return;
     if (!player.state.playing || playerError != null) return;
     final idle = DateTime.now().difference(_lastAdvance);
     if (!isStalled(
       idle: idle,
-      seconds: settings.stallSeconds,
+      seconds: _eff.stallSeconds,
       advancedOnce: _advancedOnce,
     )) {
       return;
     }
     stallCount++;
     _lastAdvance = DateTime.now(); // ayni takilma icin tekrar tetiklenmesin
-    _logPlayerError('Yayın takıldı (${idle.inSeconds} sn)');
+    _handlingStall = true;
+    unawaited(_handleStall(c, idle).whenComplete(() {
+      _handlingStall = false;
+    }));
+  }
+
+  Future<void> _handleStall(Channel c, Duration idle) async {
+    // Sebep: veri gelmiyor (ag) mu, veri var ama oynatma ilerlemiyor (cozucu) mu?
+    final pfc = (await _getStr('paused-for-cache')) == 'yes';
+    final cache = double.tryParse(await _getStr('demuxer-cache-duration') ?? '');
+    final cause = classifyStall(pausedForCache: pfc, cacheSecs: cache);
+    _logPlayerError('Yayın takıldı (${idle.inSeconds} sn, ${cause.label})');
+    final now = DateTime.now();
+    if (cause == FreezeCause.decoder) {
+      _decoderFreezes
+        ..add(now)
+        ..removeWhere((t) => now.difference(t) > const Duration(minutes: 10));
+      final ladder = hwLadder(settings.hwdec, windows: Platform.isWindows);
+      if (_hwLevel < ladder.length - 1 && shouldEscalateDecoder(_decoderFreezes, now)) {
+        _hwLevel++;
+        _decoderFreezes.clear();
+        final v = hwAt(ladder, _hwLevel);
+        await _setStr('hwdec', v);
+        _logPlayerError('Çözücü yedeğe alındı: $v');
+      }
+    } else {
+      _noteTrouble(now);
+    }
+    if (current?.key != c.key) return; // bu sirada kanal degisti
     if (_scheduleReconnect()) return;
     // Deneme hakki bitti: durdur, "Tekrar dene" dugmesi gorunsun.
     reconnecting = false;
@@ -1979,6 +2161,7 @@ class AppState extends ChangeNotifier {
     _stableTimer?.cancel();
     _watchdog?.cancel();
     _posSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _refreshTimer?.cancel();
     _devSub?.cancel();

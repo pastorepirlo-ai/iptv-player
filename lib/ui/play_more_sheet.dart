@@ -113,6 +113,7 @@ class _StatsPanelState extends State<StatsPanel> {
         setState(() => _lines = [
               ...statsLines(stats),
               reliabilityLine(app.stallCount, app.reconnectCount),
+              app.modeStatsLine,
             ]);
       }
     } finally {

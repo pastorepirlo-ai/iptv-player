@@ -3,8 +3,10 @@ import 'dart:convert';
 import '../models.dart';
 import 'mpv_args.dart';
 import 'play_options.dart';
+import 'playback_policy.dart';
 import 'refresh_policy.dart';
 
+export 'playback_policy.dart' show PlayMode;
 export 'play_options.dart'
     show
         BufferProfile,
@@ -39,7 +41,7 @@ class AppSettings {
     this.startSection = ContentType.live,
     this.defaultSourceId,
     this.autoReconnect = true,
-    this.reconnectTries = 3,
+    this.reconnectTries = kDefaultReconnectTries,
     this.reconnectDelaySec = 2,
     this.bufferProfile = BufferProfile.standard,
     this.userAgent,
@@ -49,8 +51,8 @@ class AppSettings {
     this.deinterlace = false,
     this.audioLang,
     this.subLang,
-    this.stallSeconds = 12,
-    this.netTimeoutSec = 20,
+    this.stallSeconds = kDefaultStallSeconds,
+    this.netTimeoutSec = kDefaultNetTimeoutSec,
     this.ffReconnect = true,
     this.epgRefreshHours = kDefaultEpgRefreshHours,
     this.listRefreshHours = kDefaultListRefreshHours,
@@ -61,6 +63,7 @@ class AppSettings {
     this.passthrough = false,
     this.audioDevice,
     this.mpvArgs = '',
+    this.playMode = PlayMode.auto,
   });
 
   /// Dizide bolum bitince siradaki bolume gec.
@@ -136,6 +139,11 @@ class AppSettings {
   /// Elle yazilan mpv secenekleri (guvenli liste, [parseMpvArgs]). Yedege girmez.
   final String mpvArgs;
 
+  /// Oynatma modu (Otomatik / Kararli / Performans). Takilma bekcisi, ag zaman
+  /// asimi, deneme sayisi ve arabellek ayarlarini kullanici elle degistirmediyse
+  /// mod belirler ([effectivePlayback]).
+  final PlayMode playMode;
+
   AppSettings copyWith({
     bool? autoPlayNext,
     int? skipSeconds,
@@ -169,6 +177,7 @@ class AppSettings {
     String? audioDevice,
     bool clearAudioDevice = false,
     String? mpvArgs,
+    PlayMode? playMode,
   }) =>
       AppSettings(
         autoPlayNext: autoPlayNext ?? this.autoPlayNext,
@@ -199,6 +208,7 @@ class AppSettings {
         passthrough: passthrough ?? this.passthrough,
         audioDevice: clearAudioDevice ? null : (audioDevice ?? this.audioDevice),
         mpvArgs: mpvArgs ?? this.mpvArgs,
+        playMode: playMode ?? this.playMode,
       );
 
   /// Yalnizca OYNATICI ayarlarini varsayilana dondurur; kutuphane ayarlari
@@ -243,6 +253,7 @@ class AppSettings {
         'passthrough': passthrough,
         'audioDevice': audioDevice,
         'mpvArgs': mpvArgs,
+        'playMode': playMode.name,
       };
 
   String encode() => jsonEncode(toJson());
@@ -332,6 +343,8 @@ class AppSettings {
         mpvArgs: j['mpvArgs'] is String && (j['mpvArgs'] as String).length <= kMpvArgMaxChars
             ? j['mpvArgs'] as String
             : d.mpvArgs,
+        playMode: PlayMode.values.where((t) => t.name == j['playMode']).firstOrNull ??
+            d.playMode,
       );
     } catch (_) {
       return d;

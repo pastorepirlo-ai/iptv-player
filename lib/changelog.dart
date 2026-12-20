@@ -8,6 +8,21 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.5', '2026-12-20', [
+    'Oynatma modları: Otomatik, Kararlı, Performans (Ayarlar > Oynatıcı). Her mod arabellek, başlangıç/kopma sonrası '
+        'bekleme, takılma bekçisi süresi, ağ zaman aşımı ve deneme sayısını gerçekten değiştirir. '
+        'Elle değiştirdiğin ayar moddan önceliklidir.',
+    'Otomatik modda arabellek bugünkü ayarla başlar; yayın takılırsa kademeli büyür (Android\'de en çok orta, '
+        'Windows\'ta büyük), 20 dakika sakin geçerse küçülür.',
+    'Takılma olunca sebebi ayrılır: ağ mı (veri gelmiyor), çözücü mü (veri var ama oynatma ilerlemiyor). '
+        'Çözücü kaynaklı takılma 10 dakikada iki kez olursa çözücü bu oturum için otomatik "Uyumlu"ya, '
+        'sonra yazılıma düşer.',
+    'Yeniden bağlanma beklemesi artık kademeli (2, 4, 8, 16, 20 sn). İnternet yokken deneme hakkı '
+        'harcanmaz; bağlantı dönünce kendiliğinden bağlanır (en çok 3 dk).',
+    'Android: uygulamayı 15 sn\'den uzun arka plana alıp dönünce canlı yayın yenilenir; arka plan süresi '
+        'takılma sayılmaz.',
+    'Yayın istatistiğine mod, otomatik kademe ve çözücü yedeği satırı eklendi.',
+  ]),
   ChangelogEntry('0.3.4', '2026-12-20', [
     'Otomatik güncelleme: uygulama açıkken EPG (varsayılan 6 saatte bir) ve kanal listesi '
         '(12 saatte bir) arka planda yenilenir. Ayarlar > Genel\'den aralığı seçebilir ya da kapatabilirsin. '

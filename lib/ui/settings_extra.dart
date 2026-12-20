@@ -25,6 +25,27 @@ class PlayerExtraSettings extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text('Oynatma modu', style: _heading),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final m in PlayMode.values)
+              ChoiceChip(
+                label: Text(m.label),
+                selected: s.playMode == m,
+                onSelected: (_) => app.updateSettings(s.copyWith(playMode: m)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${s.playMode.hint} Aşağıda elle değiştirdiğin arabellek, takılma bekçisi, ağ '
+          'zaman aşımı ve deneme sayısı moddan önceliklidir; "Standart" arabellek ve '
+          'varsayılan değerlerde mod belirler.',
+          style: _hint,
+        ),
         const Divider(height: 32),
         const Text('Bağlantı ve takılma koruması', style: _heading),
         const SizedBox(height: 8),
@@ -98,6 +119,9 @@ class PlayerExtraSettings extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
+            'İlk bekleme yukarıdaki süredir; sonraki denemelerde bekleme iki katına çıkar '
+            '(en çok 20 sn). İnternet yokken deneme hakkı harcanmaz, bağlantı dönünce '
+            'yeniden bağlanır (en çok 3 dk beklenir). '
             'Yayın 30 saniye kesintisiz sürerse deneme sayacı sıfırlanır. '
             'Otomatik biçimde ikinci denemede diğer adres (TS ↔ HLS) denenir. '
             'Oynatıcıdaki ⋮ menüsünden yayını elle de yenileyebilirsin.',

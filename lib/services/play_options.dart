@@ -153,7 +153,7 @@ String formatShift(int hours) => hours > 0 ? '+$hours sa' : '$hours sa';
 /// Yayin tamponu profili. [standard] mpv'nin ve media_kit'in kendi
 /// varsayilanidir; uygulama acilirken hicbir sey degistirilmez.
 enum BufferProfile {
-  standard('Standart', 'Varsayılan ayar'),
+  standard('Standart', 'Seçili oynatma moduna göre (Otomatik modda varsayılan)'),
   medium('Orta (20 sn)', 'Çoğu yayın için dengeli'),
   large('Büyük (60 sn)', 'Kesilen, kararsız yayınlar için'),
   lowLatency('Düşük gecikme', 'Canlı yayına en yakın; kesilme olabilir');
@@ -176,6 +176,8 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-max-back-bytes': '150MiB',
         'cache-secs': '1000000000',
         'cache-pause': 'yes',
+        'cache-pause-wait': '1',
+        'cache-pause-initial': 'no',
       };
     case BufferProfile.medium:
       return const {
@@ -184,6 +186,8 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-max-back-bytes': '16MiB',
         'cache-secs': '20',
         'cache-pause': 'yes',
+        'cache-pause-wait': '1',
+        'cache-pause-initial': 'no',
       };
     case BufferProfile.large:
       return const {
@@ -192,6 +196,8 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-max-back-bytes': '50MiB',
         'cache-secs': '60',
         'cache-pause': 'yes',
+        'cache-pause-wait': '1',
+        'cache-pause-initial': 'no',
       };
     case BufferProfile.lowLatency:
       return const {
@@ -200,6 +206,8 @@ Map<String, String> bufferProps(BufferProfile p) {
         'demuxer-max-back-bytes': '4MiB',
         'cache-secs': '2',
         'cache-pause': 'no',
+        'cache-pause-wait': '1',
+        'cache-pause-initial': 'no',
       };
   }
 }
@@ -216,8 +224,12 @@ String rewindLabel(int minutes) => minutes <= 0 ? 'Kapalı' : '~$minutes dk (bel
 /// Yayin tamponu profili ile canli geri sarma tamponunun birlesik mpv degerleri.
 /// Geri sarma aciksa geri tampon [minutes] x [kRewindMibPerMin] MiB olur ve
 /// onbellekte atlama (seekable cache) acilir; kapaliysa mpv'nin otomatigi.
-Map<String, String> playbackProps(BufferProfile p, int minutes) {
-  final m = Map<String, String>.of(bufferProps(p));
+Map<String, String> playbackProps(BufferProfile p, int minutes) =>
+    withRewind(bufferProps(p), minutes);
+
+/// [base] arabellek degerlerine canli geri sarma tamponunu ekler.
+Map<String, String> withRewind(Map<String, String> base, int minutes) {
+  final m = Map<String, String>.of(base);
   if (minutes > 0) {
     final back = minutes * kRewindMibPerMin;
     m['demuxer-max-back-bytes'] = '${back}MiB';
