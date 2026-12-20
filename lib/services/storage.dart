@@ -480,6 +480,17 @@ class Storage {
     }
   }
 
+  /// Onbellekteki listenin son yazilma zamani (son basarili indirme); yoksa null.
+  Future<DateTime?> cacheTime(String id) async {
+    try {
+      final f = await _cacheFile(id);
+      if (!await f.exists()) return null;
+      return await f.lastModified();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> writeCache(
     String id,
     List<Channel> channels,

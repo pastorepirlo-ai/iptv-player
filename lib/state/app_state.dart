@@ -455,6 +455,36 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _setChannels(r.channels);
   }
 
+  /// Kanal listesi tazeyken yalnizca film ve dizi kategori adlari (iki kucuk istek)
+  /// alinir; kanal listesi yeniden indirilmez, secim ve oynatma bozulmaz.
+  Future<void> _loadCategoriesOnly(PlaylistSource s) async {
+    if (s.type != SourceType.xtream) return;
+    try {
+      final api = XtreamApi(
+        server: s.url,
+        username: s.username ?? '',
+        password: s.password ?? '',
+        userAgent: settings.userAgent,
+      );
+      final geo = GeoClassifier();
+      final movieCats =
+          await api.movieCategories(geo).catchError((Object _) => <LazyCat>[]);
+      final seriesCats =
+          await api.seriesCategories(geo).catchError((Object _) => <LazyCat>[]);
+      if (active?.id != s.id) return;
+      _lazyCats = <ContentType, List<LazyCat>>{
+        ContentType.movie: movieCats,
+        ContentType.series: seriesCats,
+      };
+      _loadedCats.clear();
+      _loadingCats.clear();
+      notifyListeners();
+      unawaited(_ensureLoaded());
+    } catch (_) {
+      // Kategoriler alinamazsa kayitli canli liste yine gosterilir.
+    }
+  }
+
   Future<void> _openSource(
     PlaylistSource s, {
     bool useCache = false,
@@ -465,6 +495,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     var gotCache = false;
+    var cacheFresh = false;
     if (useCache) {
       final c = await _storage.readCache(s.id);
       if (c != null && active?.id == s.id && c.channels.isNotEmpty) {
@@ -474,10 +505,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         gotCache = true;
         notifyListeners();
         _loadEpg();
+        // Liste yakin zamanda indirildiyse acilista yeniden indirilmez (elle yenile
+        // ve aralik dolunca yenileme sürer).
+        final at = await _storage.cacheTime(s.id);
+        cacheFresh = !launchFetchNeeded(
+          cachedAt: at,
+          now: DateTime.now(),
+          configuredHours: settings.listRefreshHours,
+        );
+        if (cacheFresh) _listTriedAt = at;
       }
     }
 
     try {
+      if (cacheFresh) {
+        await _loadCategoriesOnly(s);
+        return;
+      }
       final (r, cats) = await _fetch(s);
       if (active?.id != s.id) return;
       _applyFetched(s, r, cats);

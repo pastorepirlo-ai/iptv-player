@@ -107,4 +107,57 @@ void main() {
       expect(need(loadedAt: t0.subtract(const Duration(minutes: 11))), isTrue);
     });
   });
+
+  group('acilista liste indirme (launchFetchNeeded)', () {
+    Duration h(num x) => Duration(minutes: (x * 60).round());
+
+    test('onbellek yoksa her zaman indirilir', () {
+      expect(launchFetchNeeded(cachedAt: null, now: t0, configuredHours: 12), isTrue);
+      expect(launchFetchNeeded(cachedAt: null, now: t0, configuredHours: 0), isTrue);
+    });
+
+    test('6 saatten tazeyse indirilmez, 6 saati doldurunca indirilir', () {
+      expect(
+        launchFetchNeeded(cachedAt: t0.subtract(h(5.9)), now: t0, configuredHours: 12),
+        isFalse,
+      );
+      expect(
+        launchFetchNeeded(cachedAt: t0.subtract(h(6)), now: t0, configuredHours: 12),
+        isTrue,
+      );
+    });
+
+    test('ayar 24 saat bile olsa acilista en cok 6 saat beklenir', () {
+      expect(launchRefreshHours(24), 6);
+      expect(launchRefreshHours(12), 6);
+      expect(launchRefreshHours(6), 6);
+    });
+
+    test('ayar 3 saatse 3 saat dolunca indirilir', () {
+      expect(launchRefreshHours(3), 3);
+      expect(
+        launchFetchNeeded(cachedAt: t0.subtract(h(2.9)), now: t0, configuredHours: 3),
+        isFalse,
+      );
+      expect(
+        launchFetchNeeded(cachedAt: t0.subtract(h(3)), now: t0, configuredHours: 3),
+        isTrue,
+      );
+    });
+
+    test('ayar kapaliysa onbellek ne kadar eski olursa olsun indirilmez (elle yenile)', () {
+      expect(launchRefreshHours(0), 0);
+      expect(
+        launchFetchNeeded(cachedAt: t0.subtract(h(24 * 30)), now: t0, configuredHours: 0),
+        isFalse,
+      );
+    });
+
+    test('saat geriye alinmissa (onbellek gelecekte) indirilir', () {
+      expect(
+        launchFetchNeeded(cachedAt: t0.add(h(1)), now: t0, configuredHours: 12),
+        isTrue,
+      );
+    });
+  });
 }

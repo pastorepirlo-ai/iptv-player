@@ -759,9 +759,11 @@ class LibraryExtraSettings extends StatelessWidget {
         const SizedBox(height: 6),
         const Text(
           'Uygulama açıkken seçtiğin aralıkla arka planda yenilenir; oynatmayı ve '
-          'seçimini bozmaz. Uygulama her açıldığında ve ⟳ düğmesine basınca zaten '
-          'güncellenir. Film ve dizi kategorilerine bakarken liste yenilenmez, canlı '
-          'bölüme dönünce yenilenir. Hata olursa sessizce 30 dakika sonra yeniden dener.',
+          'seçimini bozmaz. Uygulama açılırken liste en az 6 saat (seçtiğin aralık '
+          'daha kısaysa o kadar) eskiyse yenilenir; daha yeniyse yeniden indirilmez. '
+          '"Kapalı" seçersen yalnızca ⟳ düğmesine basınca güncellenir. Film ve dizi '
+          'kategorilerine bakarken liste yenilenmez, canlı bölüme dönünce yenilenir. '
+          'Hata olursa sessizce 30 dakika sonra yeniden dener.',
           style: _hint,
         ),
         const SizedBox(height: 24),

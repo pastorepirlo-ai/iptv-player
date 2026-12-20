@@ -1,6 +1,8 @@
 /// Otomatik guncelleme (EPG ve kanal listesi) icin saf yardimcilar.
 library;
 
+import 'dart:math' as math;
+
 /// Secilebilir guncelleme araliklari (saat). 0: kapali.
 const List<int> kRefreshChoices = [0, 3, 6, 12, 24];
 
@@ -58,4 +60,29 @@ bool epgNeedsDownload({
   if (loadedSourceId != sourceId || loadedUrl != url) return true;
   if (now.isBefore(loadedAt)) return true;
   return now.difference(loadedAt) >= kEpgFreshFor;
+}
+
+/// Uygulama acilirken kanal listesini yeniden indirmek icin en uzun bekleme
+/// (saat). Liste bundan tazeyse acilista indirilmez; elle yenile her zaman calisir.
+const int kLaunchRefreshMaxHours = 6;
+
+/// Acilista gecerli aralik: ayar kapaliysa 0 (yalnizca elle), aksi halde ayardaki
+/// aralik en cok [kLaunchRefreshMaxHours] saat olur.
+int launchRefreshHours(int configured) =>
+    configured <= 0 ? 0 : math.min(configured, kLaunchRefreshMaxHours);
+
+/// Acilista kanal listesi sunucudan indirilmeli mi? [cachedAt]: onbellekteki
+/// listenin son basarili yazilma zamani (onbellek yoksa null). Onbellek yoksa her
+/// zaman indirilir; ayar kapaliysa onbellek ne kadar eski olursa olsun indirilmez.
+bool launchFetchNeeded({
+  required DateTime? cachedAt,
+  required DateTime now,
+  required int configuredHours,
+}) {
+  if (cachedAt == null) return true;
+  return refreshDue(
+    last: cachedAt,
+    now: now,
+    hours: launchRefreshHours(configuredHours),
+  );
 }

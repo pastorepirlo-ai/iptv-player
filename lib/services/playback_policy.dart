@@ -205,11 +205,16 @@ String hwAt(List<String> ladder, int level) =>
 
 /// Video denetleyicisi olusurken mpv'ye verilecek baslangic `hwdec` degeri.
 /// media_kit denetleyiciyi kurarken mpv'nin `hwdec` degerini kendi varsayilanina
-/// ('auto') sifirlar; uygulama acilirken yazilan kayitli secim (Uyumlu, Yazilim,
-/// NVDEC Copy) bu yuzden kaybolurdu. Secim denetleyiciye yapilandirmayla verilir.
-/// Yalnizca Windows icin; Android'de null (media_kit varsayilani degismez).
-String? startupHwdec(HwDec choice, int level, {required bool windows}) =>
-    windows ? hwAt(hwLadder(choice, windows: true), level) : null;
+/// sifirlar (Windows 'auto', Android 'auto-safe'); uygulama acilirken yazilan
+/// kayitli secim (Uyumlu, Yazilim, NVDEC Copy) bu yuzden kaybolurdu. Secim
+/// denetleyiciye yapilandirmayla verilir. Android'de deger media_kit'in
+/// varsayilani olan 'auto-safe' ise null doner: emulatorde yazilima zorlayan
+/// media_kit karari bozulmaz.
+String? startupHwdec(HwDec choice, int level, {required bool windows}) {
+  final v = hwAt(hwLadder(choice, windows: windows), level);
+  if (windows) return v;
+  return v == 'auto-safe' ? null : v;
+}
 
 /// Cozucu kaynakli takilma [needed] kez, [within] icinde olduysa yedege gec.
 bool shouldEscalateDecoder(

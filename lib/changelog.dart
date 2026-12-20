@@ -8,6 +8,17 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.15', '2026-12-20', [
+    'Uygulama her açıldığında kanal listesi artık yeniden indirilmiyor: liste 6 saatten tazeyse kayıtlı liste '
+        'hemen açılır, yalnızca küçük film/dizi kategori adları alınır. Liste 6 saat ya da daha eskiyse '
+        'açılışta güncellenir. Ayarlar → Genel → Kanal listesi güncelleme aralığını "Kapalı" yaparsan liste '
+        'yalnızca ⟳ düğmesine basınca güncellenir. Uygulama açıldıktan 5 dakika sonra gelen ek liste indirmesi '
+        'de kaldırıldı.',
+    'Çözücü seçimin (Otomatik, Uyumlu, Yazılım, Windows\'ta NVDEC Copy) uygulama yeniden başlayınca '
+        'kayboluyordu: görüntü bileşeni kurulurken mpv\'nin çözücüsünü kendi varsayılanına sıfırlıyordu. '
+        'Seçim artık açılışta uygulanır (Windows ve Android). Windows\'ta "Otomatik" açılışta da gerçekten '
+        '"auto-safe" olur.',
+  ]),
   ChangelogEntry('0.3.14', '2026-12-20', [
     'Android TV: uygulama TV ana ekranında kendi afişiyle görünür ve kumandayla kullanılır. OK tuşu oynatıcı '
         'menüsünü açar; menüde yön tuşlarıyla düğmeler arasında gezilir, OK çalıştırır. Oynat/duraklat, ileri/geri '

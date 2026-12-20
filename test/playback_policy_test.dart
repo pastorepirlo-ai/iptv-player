@@ -338,11 +338,17 @@ void main() {
       expect(startupHwdec(HwDec.software, 5, windows: true), 'no');
     });
 
-    test('Android: null (media_kit varsayilani degismez)', () {
-      for (final h in HwDec.values) {
-        expect(startupHwdec(h, 0, windows: false), isNull);
-        expect(startupHwdec(h, 2, windows: false), isNull);
-      }
+    test('Android: Otomatik media_kit varsayilanina birakilir (null)', () {
+      expect(startupHwdec(HwDec.auto, 0, windows: false), isNull);
+      // Android'de Windows'a ozel secenek Otomatik'e duser.
+      expect(startupHwdec(HwDec.nvdecCopy, 0, windows: false), isNull);
+    });
+
+    test('Android: Uyumlu, Yazilim ve ogrenilmis yedek kademe uygulanir', () {
+      expect(startupHwdec(HwDec.copy, 0, windows: false), 'auto-copy');
+      expect(startupHwdec(HwDec.software, 0, windows: false), 'no');
+      expect(startupHwdec(HwDec.auto, 1, windows: false), 'auto-copy');
+      expect(startupHwdec(HwDec.auto, 2, windows: false), 'no');
     });
   });
 
