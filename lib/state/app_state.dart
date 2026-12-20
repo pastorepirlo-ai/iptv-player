@@ -22,7 +22,6 @@ import '../services/library_prefs.dart';
 import '../services/live_cats.dart';
 import '../services/m3u_parser.dart';
 import '../services/mpv_args.dart';
-import '../services/net_guard.dart';
 import '../services/play_options.dart';
 import '../services/playback_policy.dart';
 import '../services/playlist_fetch.dart';
