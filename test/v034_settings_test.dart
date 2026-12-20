@@ -260,7 +260,7 @@ void main() {
     test('varsayilanlar', () {
       const s = AppSettings();
       expect(s.epgRefreshHours, 6);
-      expect(s.listRefreshHours, 12);
+      expect(s.listRefreshHours, 0);
       expect(s.liveRewindMin, 0);
       expect(s.hdrTone, HdrTone.auto);
       expect(s.targetPeak, 0);
@@ -273,7 +273,7 @@ void main() {
     test('eski ayar metni yeni alanlari varsayilana birakir', () {
       final s = AppSettings.parse('{"autoPlayNext":false}');
       expect(s.epgRefreshHours, 6);
-      expect(s.listRefreshHours, 12);
+      expect(s.listRefreshHours, 0);
       expect(s.mpvArgs, '');
     });
 
@@ -308,7 +308,7 @@ void main() {
         '"audioDevice":"","mpvArgs":5}',
       );
       expect(s.epgRefreshHours, 6);
-      expect(s.listRefreshHours, 12);
+      expect(s.listRefreshHours, 0);
       expect(s.liveRewindMin, 0);
       expect(s.hdrTone, HdrTone.auto);
       expect(s.targetPeak, 0);

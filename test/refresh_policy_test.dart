@@ -109,54 +109,75 @@ void main() {
   });
 
   group('acilista liste indirme (launchFetchNeeded)', () {
+    test('kayitli liste yoksa indirilir (ilk acilis)', () {
+      expect(launchFetchNeeded(hasCache: false), isTrue);
+    });
+
+    test('kayitli liste varsa acilista hic indirilmez', () {
+      expect(launchFetchNeeded(hasCache: true), isFalse);
+    });
+
+    test('varsayilan liste araligi kapali', () {
+      expect(kDefaultListRefreshHours, 0);
+    });
+  });
+
+  group('diskteki EPG acilista kullanilabilir mi (epgCacheUsable)', () {
     Duration h(num x) => Duration(minutes: (x * 60).round());
+    bool usable(num ageHours, int configured) => epgCacheUsable(
+          cachedAt: t0.subtract(h(ageHours)),
+          now: t0,
+          configuredHours: configured,
+        );
 
-    test('onbellek yoksa her zaman indirilir', () {
-      expect(launchFetchNeeded(cachedAt: null, now: t0, configuredHours: 12), isTrue);
-      expect(launchFetchNeeded(cachedAt: null, now: t0, configuredHours: 0), isTrue);
+    test('kayit yoksa kullanilamaz', () {
+      expect(epgCacheUsable(cachedAt: null, now: t0, configuredHours: 6), isFalse);
     });
 
-    test('6 saatten tazeyse indirilmez, 6 saati doldurunca indirilir', () {
-      expect(
-        launchFetchNeeded(cachedAt: t0.subtract(h(5.9)), now: t0, configuredHours: 12),
-        isFalse,
-      );
-      expect(
-        launchFetchNeeded(cachedAt: t0.subtract(h(6)), now: t0, configuredHours: 12),
-        isTrue,
-      );
+    test('aralik icindeyse kullanilir, dolunca indirilir', () {
+      expect(usable(5.9, 6), isTrue);
+      expect(usable(6, 6), isFalse);
+      expect(usable(2.9, 3), isTrue);
+      expect(usable(3, 3), isFalse);
     });
 
-    test('ayar 24 saat bile olsa acilista en cok 6 saat beklenir', () {
-      expect(launchRefreshHours(24), 6);
-      expect(launchRefreshHours(12), 6);
-      expect(launchRefreshHours(6), 6);
+    test('aralik ne olursa olsun 30 saatten eski rehber kullanilmaz', () {
+      expect(usable(29, 0), isTrue);
+      expect(usable(30, 0), isFalse);
+      expect(usable(29, 24), isFalse);
+      expect(usable(23.9, 24), isTrue);
     });
 
-    test('ayar 3 saatse 3 saat dolunca indirilir', () {
-      expect(launchRefreshHours(3), 3);
-      expect(
-        launchFetchNeeded(cachedAt: t0.subtract(h(2.9)), now: t0, configuredHours: 3),
-        isFalse,
-      );
-      expect(
-        launchFetchNeeded(cachedAt: t0.subtract(h(3)), now: t0, configuredHours: 3),
-        isTrue,
-      );
+    test('kapaliyken (0) 30 saate kadar kullanilir', () {
+      expect(usable(0.1, 0), isTrue);
+      expect(usable(12, 0), isTrue);
     });
 
-    test('ayar kapaliysa onbellek ne kadar eski olursa olsun indirilmez (elle yenile)', () {
-      expect(launchRefreshHours(0), 0);
+    test('saat geriye alinmissa (kayit gelecekte) kullanilmaz', () {
       expect(
-        launchFetchNeeded(cachedAt: t0.subtract(h(24 * 30)), now: t0, configuredHours: 0),
+        epgCacheUsable(
+            cachedAt: t0.add(h(1)), now: t0, configuredHours: 6),
         isFalse,
       );
     });
+  });
 
-    test('saat geriye alinmissa (onbellek gelecekte) indirilir', () {
+  group('son guncelleme yazisi', () {
+    final now = DateTime(2026, 12, 20, 23, 7);
+
+    test('bugun', () {
+      expect(updateWhen(DateTime(2026, 12, 20, 9, 5), now), 'bugün 09:05');
+    });
+
+    test('baska gun: gun.ay saat', () {
+      expect(updateWhen(DateTime(2026, 12, 18, 19, 57), now), '18.12 19:57');
+    });
+
+    test('ipucu: zaman yoksa yalniz yenile, varsa zamanla', () {
+      expect(refreshTooltip(null, now), 'Listeyi yenile');
       expect(
-        launchFetchNeeded(cachedAt: t0.add(h(1)), now: t0, configuredHours: 12),
-        isTrue,
+        refreshTooltip(DateTime(2026, 12, 20, 19, 57), now),
+        'Listeyi yenile (son güncelleme: bugün 19:57)',
       );
     });
   });

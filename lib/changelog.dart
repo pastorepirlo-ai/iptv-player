@@ -8,6 +8,18 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.16', '2026-12-20', [
+    'Uygulama açılırken kanal listesi artık hiç kendiliğinden indirilmiyor: kayıtlı liste hemen açılır '
+        '(yalnızca küçük film/dizi kategori adları alınır). Listeyi sen ⟳ düğmesiyle yenilersin; simgenin '
+        'üzerine gelince ya da basılı tutunca "son güncelleme" saati görünür, Ayarlar → Çalma listeleri bölümünde de yazar. '
+        'İlk açılışta (kayıtlı liste yokken) liste yine indirilir.',
+    'Kanal listesi otomatik güncelleme aralığı "Kapalı" yapıldı (bir kez; sonra başka aralık seçersen korunur). '
+        'Bu aralık yalnızca uygulama açık kalırken geçerlidir.',
+    'EPG (program rehberi) diske kaydedilir: açılırken kayıtlı rehber yeterince tazeyse yeniden indirilmez. '
+        'Rehber seçtiğin aralıktan (ya da "Kapalı"da 30 saatten) eskiyse açılışta bir kez sessizce indirilir; '
+        '⟳ düğmesi rehberi de yeniden indirir.',
+    'Ayarlar sayfasındaki güncelleme açıklamaları yeni davranışa göre düzeltildi.',
+  ]),
   ChangelogEntry('0.3.15', '2026-12-20', [
     'Uygulama her açıldığında kanal listesi artık yeniden indirilmiyor: liste 6 saatten tazeyse kayıtlı liste '
         'hemen açılır, yalnızca küçük film/dizi kategori adları alınır. Liste 6 saat ya da daha eskiyse '

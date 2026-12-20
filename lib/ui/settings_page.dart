@@ -6,6 +6,7 @@ import '../models.dart';
 import '../services/app_settings.dart';
 import '../services/diagnostics.dart';
 import '../services/library_prefs.dart';
+import '../services/refresh_policy.dart';
 import '../services/xtream_api.dart';
 import '../state/app_state.dart';
 import '../version.dart';
@@ -190,9 +191,11 @@ class _PlaylistsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Yıldız: uygulama açılırken bu liste açılır. Yenileme, etkin listenin '
-          'kanallarını ve yayın akışını (EPG) yeniden yükler.',
+        Text(
+          'Yıldız: uygulama açılırken bu liste açılır. Liste kendiliğinden '
+          'yenilenmez; yenilemek için bu düğmeye ya da ⟳ simgesine bas. Yenileme, '
+          'etkin listenin kanallarını ve yayın akışını (EPG) yeniden yükler.'
+          '${app.listUpdatedAt == null ? '' : '\nSon güncelleme: ${updateWhen(app.listUpdatedAt!, DateTime.now())}'}',
           style: _hint,
         ),
       ],

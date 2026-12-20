@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
 import 'backup.dart' show kPerSourceKeys;
 import 'cat_counts.dart';
+import 'epg_cache.dart';
 import 'library_prefs.dart';
 import 'migrations.dart';
 import 'secret_store.dart';
@@ -506,6 +507,40 @@ class Storage {
     }
   }
 
+  // --- EPG onbellegi: acilista rehberi yeniden indirmemek icin diske yazilir.
+
+  Future<File> _epgFile(String id) async {
+    final dir = await _dir();
+    return File('${dir.path}${Platform.pathSeparator}epg_$id.json');
+  }
+
+  /// Diskteki EPG ve son yazilma zamani; yoksa, bozuksa ya da cok buyukse null.
+  Future<(Map<String, List<Programme>>, DateTime)?> readEpgCache(String id) async {
+    try {
+      final f = await _epgFile(id);
+      if (!await f.exists() || await f.length() > kMaxEpgCacheBytes) return null;
+      final at = await f.lastModified();
+      final data = await compute(decodeEpgCache, await f.readAsString());
+      return data == null ? null : (data, at);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> writeEpgCache(String id, Map<String, List<Programme>> data) async {
+    try {
+      final f = await _epgFile(id);
+      final text = await compute(encodeEpgCache, data);
+      if (text.length > kMaxEpgCacheBytes) {
+        if (await f.exists()) await f.delete();
+        return;
+      }
+      await f.writeAsString(text);
+    } catch (_) {
+      // Yazilamazsa uygulama yine de calisir; rehber bir sonraki sefer indirilir.
+    }
+  }
+
   Future<void> _deleteCacheFile(String id) async {
     try {
       final f = await _cacheFile(id);
@@ -515,6 +550,10 @@ class Storage {
 
   Future<void> deleteCache(String id) async {
     await _deleteCacheFile(id);
+    try {
+      final e = await _epgFile(id);
+      if (await e.exists()) await e.delete();
+    } catch (_) {}
     try {
       final dir = await _dir();
       final m3u = File('${dir.path}${Platform.pathSeparator}m3u_$id.m3u');

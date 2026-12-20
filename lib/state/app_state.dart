@@ -189,6 +189,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? _epgTriedAt;
   bool _epgFailed = false;
 
+  /// Kanal listesinin son BASARILI guncellenme zamani (yenile simgesinin ipucunda
+  /// ve ayarlarda gosterilir); bilinmiyorsa null.
+  DateTime? listUpdatedAt;
+
   /// Kanal listesinin son deneme zamani ve sonucu (otomatik guncelleme icin).
   DateTime? _listTriedAt;
   bool _listFailed = false;
@@ -282,9 +286,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> init() async {
     await _storage.init();
+    // Veri surum adimlari loadSources icinde calisir ve ayarlari degistirebilir;
+    // bu yuzden ayarlar kaynaklardan SONRA okunur.
+    sources = await _storage.loadSources();
     settings = AppSettings.parse(_storage.settingsJson);
     section = settings.startSection;
-    sources = await _storage.loadSources();
     _tmdbKey = await _storage.readTmdbKey();
     await _checkUpdateResult();
     WidgetsBinding.instance.addObserver(this);
@@ -495,30 +501,27 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     var gotCache = false;
-    var cacheFresh = false;
     if (useCache) {
+      listUpdatedAt = null;
       final c = await _storage.readCache(s.id);
       if (c != null && active?.id == s.id && c.channels.isNotEmpty) {
         _epgUrl =
             (s.epgUrl?.trim().isNotEmpty ?? false) ? s.epgUrl!.trim() : c.epgUrl;
         _setChannels(c.channels);
         gotCache = true;
+        listUpdatedAt = await _storage.cacheTime(s.id);
+        // Zamanlayici (uygulama acik kalirsa) acilistan itibaren sayar.
+        _listTriedAt = DateTime.now();
+        _listFailed = false;
         notifyListeners();
         _loadEpg();
-        // Liste yakin zamanda indirildiyse acilista yeniden indirilmez (elle yenile
-        // ve aralik dolunca yenileme sürer).
-        final at = await _storage.cacheTime(s.id);
-        cacheFresh = !launchFetchNeeded(
-          cachedAt: at,
-          now: DateTime.now(),
-          configuredHours: settings.listRefreshHours,
-        );
-        if (cacheFresh) _listTriedAt = at;
       }
     }
 
     try {
-      if (cacheFresh) {
+      // Kayitli liste varsa acilista indirme yapilmaz: liste yalniz kullanici
+      // yenileyince (manual) ya da ayardaki aralik dolunca guncellenir.
+      if (!launchFetchNeeded(hasCache: gotCache)) {
         await _loadCategoriesOnly(s);
         return;
       }
@@ -528,6 +531,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       // Elle yenilemede kategori sayilari da hemen yeniden sayilir.
       if (manual) _countsForce = true;
       _listTriedAt = DateTime.now();
+      listUpdatedAt = _listTriedAt;
       _listFailed = false;
       await _storage.writeCache(s.id, r.channels, _epgUrl);
       // Onbellekten acilista EPG zaten indirildiyse ikinci kez indirilmez;
@@ -579,6 +583,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       query = '';
       _applyFetched(s, r, cats);
       _listTriedAt = DateTime.now();
+      listUpdatedAt = _listTriedAt;
       _listFailed = false;
       await _storage.writeCache(s.id, r.channels, _epgUrl);
       notifyListeners();
@@ -676,6 +681,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _applyFetched(s, r, cats);
       await _storage.writeCache(s.id, r.channels, _epgUrl);
       _listFailed = false;
+      listUpdatedAt = DateTime.now();
       notifyListeners();
       unawaited(_ensureLoaded());
     } catch (_) {
@@ -1700,6 +1706,27 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _epgTriedAt = DateTime.now();
     _epgFailed = false;
     try {
+      // Acilista (bellekte bu liste icin rehber yokken): diskteki rehber yeterince
+      // tazeyse indirmeden onu kullan. Elle yenilemede (force) hep indirilir.
+      if (!force && sid != null && _epgLoadedSid != sid) {
+        final c = await _storage.readEpgCache(sid);
+        if (active?.id != sid) return;
+        if (c != null &&
+            epgCacheUsable(
+              cachedAt: c.$2,
+              now: DateTime.now(),
+              configuredHours: settings.epgRefreshHours,
+            )) {
+          _epgRaw = c.$1;
+          epg = shiftEpg(c.$1, settings.epgShiftHours);
+          _epgLoadedAt = c.$2;
+          _epgLoadedSid = sid;
+          _epgLoadedUrl = url;
+          _epgTriedAt = c.$2;
+          notifyListeners();
+          return;
+        }
+      }
       final data = await EpgService.load(url, ids, allowLocal: allowLocalMedia);
       if (active?.id == sid) {
         _epgRaw = data;
@@ -1708,6 +1735,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _epgLoadedSid = sid;
         _epgLoadedUrl = url;
         notifyListeners();
+        if (sid != null) unawaited(_storage.writeEpgCache(sid, data));
       }
     } catch (_) {
       // Yayin akisi zorunlu degil; alinamazsa sessizce gecilir.

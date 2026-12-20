@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/refresh_policy.dart';
 import '../services/remote_keys.dart';
 import '../state/app_state.dart';
 import '../version.dart';
@@ -79,7 +80,7 @@ class HomeScreen extends StatelessWidget {
           )
         else
           IconButton(
-            tooltip: 'Listeyi yenile',
+            tooltip: refreshTooltip(app.listUpdatedAt, DateTime.now()),
             icon: const Icon(Icons.refresh),
             onPressed: app.refresh,
           ),

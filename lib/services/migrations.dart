@@ -9,6 +9,8 @@
 /// - Hata metninde adres, kullanici adi ya da sifre bulunmaz.
 library;
 
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'secret_store.dart';
@@ -39,8 +41,22 @@ class Migration {
   final Future<void> Function(MigrationContext ctx) run;
 }
 
-/// Bugunku adimlar. Henuz yok: yerlesim [kBaseSchema] ile ayni.
-final List<Migration> kMigrations = <Migration>[];
+/// Surum 3: kanal listesinin otomatik guncellemesi kapatildi (kullanici listeyi
+/// kendisi yenilemek istiyor). Kayitli ayardaki aralik bir kez "Kapali" yapilir;
+/// kullanici sonradan baska aralik secerse korunur (adim tekrar calismaz).
+Future<void> _listRefreshOff(MigrationContext ctx) async {
+  final raw = ctx.prefs.getString('app_settings');
+  if (raw == null || raw.isEmpty) return;
+  final j = jsonDecode(raw);
+  if (j is! Map<String, dynamic> || j['listRefreshHours'] == 0) return;
+  j['listRefreshHours'] = 0;
+  await ctx.prefs.setString('app_settings', jsonEncode(j));
+}
+
+/// Bugunku adimlar.
+final List<Migration> kMigrations = <Migration>[
+  Migration(3, 'liste-yenileme-kapali', _listRefreshOff),
+];
 
 int schemaTarget([List<Migration>? steps]) {
   final list = steps ?? kMigrations;

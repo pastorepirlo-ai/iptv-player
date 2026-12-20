@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +20,7 @@ void main() {
   group('veri surumu ve tasima', () {
     test('yeni kurulumda surum isareti konur, adim yoksa uyari yok', () async {
       final ctx = await _ctx({});
-      expect(await runMigrations(ctx), isNull);
+      expect(await runMigrations(ctx, steps: <Migration>[]), isNull);
       expect(ctx.prefs.getInt(kSchemaKey), kBaseSchema);
     });
 
@@ -94,6 +95,40 @@ void main() {
         prev = m.to;
       }
       expect(schemaTarget(), prev);
+    });
+  });
+
+  group('surum 3: liste otomatik guncellemesi kapatilir', () {
+    Future<MigrationContext> ctxWith(String? settings) =>
+        _ctx({kSchemaKey: 2, if (settings != null) 'app_settings': settings});
+
+    test('kayitli 12 saat araligi bir kez 0 yapilir, diger ayarlar korunur', () async {
+      final ctx = await ctxWith(
+          '{"autoPlayNext":false,"listRefreshHours":12,"epgRefreshHours":3}');
+      expect(await runMigrations(ctx), isNull);
+      final j = jsonDecode(ctx.prefs.getString('app_settings')!) as Map<String, dynamic>;
+      expect(j['listRefreshHours'], 0);
+      expect(j['epgRefreshHours'], 3);
+      expect(j['autoPlayNext'], false);
+      expect(ctx.prefs.getInt(kSchemaKey), schemaTarget());
+    });
+
+    test('adim bir kez calisir: sonradan secilen aralik korunur', () async {
+      final ctx = await ctxWith('{"listRefreshHours":12}');
+      await runMigrations(ctx);
+      await ctx.prefs.setString('app_settings', '{"listRefreshHours":6}');
+      expect(await runMigrations(ctx), isNull);
+      final j = jsonDecode(ctx.prefs.getString('app_settings')!) as Map<String, dynamic>;
+      expect(j['listRefreshHours'], 6);
+    });
+
+    test('ayar kaydi yoksa ya da bozuksa hata vermez', () async {
+      final a = await ctxWith(null);
+      expect(await runMigrations(a), isNull);
+      expect(a.prefs.getString('app_settings'), isNull);
+      final b = await ctxWith('[1,2]');
+      expect(await runMigrations(b), isNull);
+      expect(b.prefs.getString('app_settings'), '[1,2]');
     });
   });
 

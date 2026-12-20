@@ -758,12 +758,15 @@ class LibraryExtraSettings extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Uygulama açıkken seçtiğin aralıkla arka planda yenilenir; oynatmayı ve '
-          'seçimini bozmaz. Uygulama açılırken liste en az 6 saat (seçtiğin aralık '
-          'daha kısaysa o kadar) eskiyse yenilenir; daha yeniyse yeniden indirilmez. '
-          '"Kapalı" seçersen yalnızca ⟳ düğmesine basınca güncellenir. Film ve dizi '
-          'kategorilerine bakarken liste yenilenmez, canlı bölüme dönünce yenilenir. '
-          'Hata olursa sessizce 30 dakika sonra yeniden dener.',
+          'Uygulama açılırken kanal listesi hiçbir zaman kendiliğinden indirilmez: '
+          'kayıtlı liste hemen açılır. Güncellemek için ⟳ düğmesine bas. Buradaki '
+          'aralık yalnızca uygulama açık kalırken geçerlidir; "Kapalı" seçersen liste '
+          'sadece sen yenilediğinde güncellenir. Film ve dizi kategorilerine bakarken '
+          'liste yenilenmez, canlı bölüme dönünce yenilenir. Hata olursa sessizce 30 '
+          'dakika sonra yeniden dener.\n'
+          'EPG diske kaydedilir: açılırken kayıtlı rehber yeterince tazeyse '
+          '(seçtiğin aralıktan genç, "Kapalı"da en çok 30 saatlik) yeniden indirilmez. '
+          'Daha eskiyse açılışta bir kez sessizce indirilir.',
           style: _hint,
         ),
         const SizedBox(height: 24),

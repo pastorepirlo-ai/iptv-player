@@ -1,14 +1,12 @@
 /// Otomatik guncelleme (EPG ve kanal listesi) icin saf yardimcilar.
 library;
 
-import 'dart:math' as math;
-
 /// Secilebilir guncelleme araliklari (saat). 0: kapali.
 const List<int> kRefreshChoices = [0, 3, 6, 12, 24];
 
-/// Varsayilan araliklar: EPG 6 saat, kanal listesi 12 saat.
+/// Varsayilan araliklar: EPG 6 saat, kanal listesi kapali (yalnizca elle).
 const int kDefaultEpgRefreshHours = 6;
-const int kDefaultListRefreshHours = 12;
+const int kDefaultListRefreshHours = 0;
 
 /// Son deneme basarisiz olduysa yeniden deneme bekleme suresi ust siniri.
 const Duration kRetryAfterFailure = Duration(minutes: 30);
@@ -62,27 +60,40 @@ bool epgNeedsDownload({
   return now.difference(loadedAt) >= kEpgFreshFor;
 }
 
-/// Uygulama acilirken kanal listesini yeniden indirmek icin en uzun bekleme
-/// (saat). Liste bundan tazeyse acilista indirilmez; elle yenile her zaman calisir.
-const int kLaunchRefreshMaxHours = 6;
+/// Acilista kanal listesi sunucudan indirilmeli mi? Yalnizca kayitli liste hic
+/// yoksa (ilk acilis). Kayitli liste varsa acilista indirme YAPILMAZ; liste yalniz
+/// kullanici yenileyince (⟳) ya da ayardaki aralik uygulama acikken dolunca yenilenir.
+bool launchFetchNeeded({required bool hasCache}) => !hasCache;
 
-/// Acilista gecerli aralik: ayar kapaliysa 0 (yalnizca elle), aksi halde ayardaki
-/// aralik en cok [kLaunchRefreshMaxHours] saat olur.
-int launchRefreshHours(int configured) =>
-    configured <= 0 ? 0 : math.min(configured, kLaunchRefreshMaxHours);
+/// Diskteki EPG'nin hic program icermeyecek kadar eskimesi: indirildiginde yalnizca
+/// ilk ~36 saat kayitlidir, bu yuzden bunun ustu bos rehber gosterirdi.
+const Duration kEpgUsefulFor = Duration(hours: 30);
 
-/// Acilista kanal listesi sunucudan indirilmeli mi? [cachedAt]: onbellekteki
-/// listenin son basarili yazilma zamani (onbellek yoksa null). Onbellek yoksa her
-/// zaman indirilir; ayar kapaliysa onbellek ne kadar eski olursa olsun indirilmez.
-bool launchFetchNeeded({
+/// Acilista diskteki EPG kullanilabilir mi? [configuredHours]: EPG aralik ayari
+/// (0 kapali: aralik yok, yalnizca [kEpgUsefulFor] sinirina bakilir). Saat geriye
+/// alinmissa (kayit gelecekte) kullanilmaz.
+bool epgCacheUsable({
   required DateTime? cachedAt,
   required DateTime now,
   required int configuredHours,
 }) {
-  if (cachedAt == null) return true;
-  return refreshDue(
-    last: cachedAt,
-    now: now,
-    hours: launchRefreshHours(configuredHours),
-  );
+  if (cachedAt == null || now.isBefore(cachedAt)) return false;
+  final age = now.difference(cachedAt);
+  if (age >= kEpgUsefulFor) return false;
+  return configuredHours <= 0 || age < Duration(hours: configuredHours);
 }
+
+/// Listenin son guncellenme zamani yazisi: "bugun 19:57" ya da "18.12 19:57".
+String updateWhen(DateTime at, DateTime now) {
+  final l = at.toLocal();
+  final n = now.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hm = '${two(l.hour)}:${two(l.minute)}';
+  final same = l.year == n.year && l.month == n.month && l.day == n.day;
+  return same ? 'bugün $hm' : '${two(l.day)}.${two(l.month)} $hm';
+}
+
+/// Yenile simgesinin ipucu; son guncelleme zamani biliniyorsa onu da yazar.
+String refreshTooltip(DateTime? updatedAt, DateTime now) => updatedAt == null
+    ? 'Listeyi yenile'
+    : 'Listeyi yenile (son güncelleme: ${updateWhen(updatedAt, now)})';

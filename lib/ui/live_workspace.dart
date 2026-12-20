@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/refresh_policy.dart';
 import '../state/app_state.dart';
 import 'channel_panel.dart' show hm;
 import 'common.dart';
@@ -189,7 +190,7 @@ class _EpgToolbar extends StatelessWidget {
             onPressed: () => showGlobalSearch(context),
           ),
           IconButton(
-            tooltip: 'Listeyi yenile',
+            tooltip: refreshTooltip(app.listUpdatedAt, DateTime.now()),
             icon: const Icon(Icons.refresh, size: 20),
             onPressed: app.refresh,
           ),
