@@ -8,6 +8,10 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.9', '2026-12-20', [
+    'Dizi ve film sayfasında sağlayıcı süreyi "0" gönderince görünen anlamsız "0" etiketi gizlendi.',
+    'Canlı TV program tablosunda "şimdi" etiketi saat yazısının üstüne binmiyor.',
+  ]),
   ChangelogEntry('0.3.8', '2026-12-20', [
     'Görüntü izleme düzeltildi: Windows teşhisi, kullanılan mpv sürümünde akış başına tampon bilgisinin '
         'olmadığını gösterdi. Görüntü donması artık son gösterilen kare zamanı ile ses konumu karşılaştırılarak '

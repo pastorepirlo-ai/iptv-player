@@ -301,15 +301,19 @@ class EpgGrid extends StatelessWidget {
                         child: Stack(
                           children: [
                             for (var h = 0; h < hours; h++)
-                              Positioned(
-                                left: h * 60 * ppm + 6,
-                                top: 8,
-                                child: Text(
-                                  hm(start.add(Duration(hours: h))),
-                                  style: const TextStyle(
-                                      color: Colors.white54, fontSize: 12),
+                              // "Simdi" etiketi saat yazisinin ustune binmesin.
+                              if (!(showNow &&
+                                  h * 60 * ppm + 6 < nowX + 26 &&
+                                  h * 60 * ppm + 6 + 40 > nowX - 26))
+                                Positioned(
+                                  left: h * 60 * ppm + 6,
+                                  top: 8,
+                                  child: Text(
+                                    hm(start.add(Duration(hours: h))),
+                                    style: const TextStyle(
+                                        color: Colors.white54, fontSize: 12),
+                                  ),
                                 ),
-                              ),
                           ],
                         ),
                       ),

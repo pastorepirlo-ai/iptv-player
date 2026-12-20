@@ -30,7 +30,7 @@ class ItemDetails extends StatelessWidget {
     final plot = info?.plot ?? base.plot;
     final year = info?.year ?? base.year;
     final rating = ratingText(info?.rating ?? base.rating);
-    final duration = info?.duration;
+    final duration = durationText(info?.duration);
     final genre = info?.genre;
     final cast = info?.cast;
     final director = info?.director;

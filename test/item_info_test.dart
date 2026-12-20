@@ -88,4 +88,23 @@ void main() {
       expect(ratingText('abc'), isNull);
     });
   });
+
+  group('durationText', () {
+    test('bos ve sifir sureler gizlenir', () {
+      expect(durationText(null), isNull);
+      expect(durationText(''), isNull);
+      expect(durationText('  '), isNull);
+      expect(durationText('0'), isNull);
+      expect(durationText('00'), isNull);
+      expect(durationText('00:00:00'), isNull);
+      expect(durationText('0.0'), isNull);
+    });
+
+    test('gercek sureler oldugu gibi kalir', () {
+      expect(durationText('02:16:20'), '02:16:20');
+      expect(durationText(' 00:49:46 '), '00:49:46');
+      expect(durationText('45'), '45');
+      expect(durationText('01:00'), '01:00');
+    });
+  });
 }

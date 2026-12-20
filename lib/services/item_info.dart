@@ -100,6 +100,14 @@ String? ratingText(String? raw) {
   return v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 }
 
+/// Saglayicinin sure alani bos ya da sifirsa ("0", "00:00:00") null: ekranda
+/// anlamsiz "0" etiketi gorunmesin. Digerleri oldugu gibi doner.
+String? durationText(String? raw) {
+  final t = (raw ?? '').trim();
+  if (t.isEmpty || RegExp(r'^[0:.\s]+$').hasMatch(t)) return null;
+  return t;
+}
+
 /// [primary]'deki bilgiler korunur; eksik alanlar [fallback]'ten doldurulur.
 ItemInfo? mergeInfo(ItemInfo? primary, ItemInfo? fallback) {
   if (primary == null) return fallback;

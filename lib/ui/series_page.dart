@@ -234,7 +234,7 @@ class _SeriesPageState extends State<SeriesPage> {
 
   Widget _episodeTile(BuildContext context, List<Episode> list, int i) {
     final e = list[i];
-    final sub = [e.duration, e.plot]
+    final sub = [durationText(e.duration), e.plot]
         .where((s) => s != null && s.isNotEmpty)
         .join(' · ');
     final hasPlot = e.plot != null && e.plot!.isNotEmpty;
