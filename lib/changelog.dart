@@ -8,6 +8,10 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.7', '2026-12-20', [
+    'Gerçek Windows denemesinde "görüntü izleme" okunamadı: ham değer artık yayın bilgisi kutusunda '
+        'kısa bir teşhis satırı olarak gösterilir ve akış bilgisi ikinci bir yoldan da okunur.',
+  ]),
   ChangelogEntry('0.3.6', '2026-12-20', [
     'Otomatik takılma koruması (ayarsız, hep açık): yavaş ama akan yayın tamponlama sayılır ve '
         'yeniden bağlanmadan beklenir; yalnızca veri gelmiyorsa ya da çözücü donduysa yeniden bağlanır. '

@@ -181,6 +181,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool _gaveUpUnstable = false;
   DateTime? _videoReloadAt;
   int bufferWaits = 0;
+  String? _probeDiag;
+  int _probeFailures = 0;
 
   /// Kayitli ses aygiti bir kez uygulanir (liste gec dolabilir).
   bool _deviceApplied = false;
@@ -1934,12 +1936,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Istatistik kutusu icin koruma satiri.
-  String get guardStatsLine => guardLine(
+  String get guardStatsLine =>
+      guardLine(
         probe: probeState,
         recoveries: _budget.used(DateTime.now()),
         waits: bufferWaits,
         unstable: _gaveUpUnstable,
-      );
+      ) +
+      guardDiagLine(probeState, _probeDiag);
 
   /// Canli yayin bekcisi (2 sn'de bir). Hepsi otomatiktir:
   /// - konum ilerlemiyorsa: once SEBEBE bakar (tamponlama mi, ag mi, cozucu mu);
@@ -2056,16 +2060,32 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     _probeTick++;
     if (_probeTick.isOdd) return;
+    // Sinyal okunamiyorsa (3 ardisik basarisizlik) dakikada bir denenir.
+    if (_probeFailures >= 3 && _probeTick % 30 != 0) return;
     _probing = true;
     unawaited(() async {
       try {
-        final raw = await _getStr('demuxer-cache-state');
+        final raw = await _getRaw('demuxer-cache-state');
         if (current?.key != c.key || _hiddenAt != null || !player.state.playing) {
           return;
         }
-        final p = parseStreamProgress(raw);
+        var p = parseStreamProgress(raw);
+        var diag = p == null ? describeProbe(raw) : null;
+        if (p == null) {
+          // Ikinci yol: akis basina alanlari tek tek oku.
+          p = await _probeBySubpaths();
+          if (p != null) diag = null;
+        }
+        final ok = p != null && p.video != null && p.audio != null;
+        _probeFailures = ok ? 0 : _probeFailures + 1;
+        _probeDiag = ok
+            ? null
+            : scrubUrls(redactSecrets(
+                diag ?? describeProbe(raw),
+                maskers: _storage.allMaskers,
+              ));
         final r = _vfd.add(DateTime.now(), p);
-        final next = p == null || p.video == null || p.audio == null
+        final next = !ok
             ? ProbeState.unknown
             : (_vfd.seen ? ProbeState.ok : ProbeState.measuring);
         if (next != probeState) {
@@ -2079,6 +2099,34 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _probing = false;
       }
     }());
+  }
+
+  /// Ham mpv degeri; okuma hatasinda `!HataTuru` metni doner (teshis icin).
+  Future<String?> _getRaw(String key) async {
+    try {
+      final v = await (player.platform as dynamic).getProperty(key);
+      return v?.toString();
+    } catch (e) {
+      return '!${e.runtimeType}';
+    }
+  }
+
+  /// `demuxer-cache-state` tek parca okunamadiysa alt yollardan okur
+  /// (`.../ts-per-stream/N/type|reader-pts|cache-end`). Bulunamazsa null.
+  Future<StreamProgress?> _probeBySubpaths() async {
+    final entries = <({String type, double? reader, double? end})>[];
+    for (var i = 0; i < 4; i++) {
+      final base = 'demuxer-cache-state/ts-per-stream/$i';
+      final raw = await _getRaw('$base/type');
+      final type = raw?.trim() ?? '';
+      if (type.isEmpty || type.startsWith('!')) break;
+      entries.add((
+        type: type,
+        reader: double.tryParse(await _getRaw('$base/reader-pts') ?? ''),
+        end: double.tryParse(await _getRaw('$base/cache-end') ?? ''),
+      ));
+    }
+    return progressFromEntries(entries);
   }
 
   /// Ses suruyor, goruntu donuk. Sebebe gore: cozucu ise cozucu kademesi ve

@@ -81,6 +81,28 @@ class StreamProgress {
 
 double? _num(Object? x) => x is num ? x.toDouble() : null;
 
+/// Akis kayitlarindan ([type]: video/audio, [reader]: `reader-pts`, [end]:
+/// `cache-end`) ilerleme ozeti kurar. Ilk video ve ilk ses kaydi gecerlidir;
+/// ikisi de yoksa null.
+StreamProgress? progressFromEntries(
+  Iterable<({String type, double? reader, double? end})> entries,
+) {
+  TrackProgress? v;
+  TrackProgress? a;
+  for (final e in entries) {
+    final r = e.reader;
+    if (r == null) continue;
+    final t = TrackProgress(reader: r, end: e.end);
+    if (e.type == 'video') {
+      v ??= t;
+    } else if (e.type == 'audio') {
+      a ??= t;
+    }
+  }
+  if (v == null && a == null) return null;
+  return StreamProgress(video: v, audio: a);
+}
+
 /// mpv `demuxer-cache-state` degerini (JSON metni) okur. Okunamazsa ya da
 /// beklenen alanlar yoksa null: bu durumda hicbir sey tetiklenmez.
 StreamProgress? parseStreamProgress(String? raw) {
@@ -94,22 +116,45 @@ StreamProgress? parseStreamProgress(String? raw) {
   if (j is! Map) return null;
   final list = j['ts-per-stream'];
   if (list is! List) return null;
-  TrackProgress? v;
-  TrackProgress? a;
-  for (final e in list) {
-    if (e is! Map) continue;
-    final r = _num(e['reader-pts']);
-    if (r == null) continue;
-    final t = TrackProgress(reader: r, end: _num(e['cache-end']));
-    final type = e['type'];
-    if (type == 'video') {
-      v ??= t;
-    } else if (type == 'audio') {
-      a ??= t;
-    }
+  return progressFromEntries([
+    for (final e in list)
+      if (e is Map)
+        (
+          type: e['type'] is String ? e['type'] as String : '',
+          reader: _num(e['reader-pts']),
+          end: _num(e['cache-end']),
+        ),
+  ]);
+}
+
+/// Okuma basarisizsa istatistik kutusunda gosterilecek kisa teshis (en cok ~90
+/// karakter). Yalnizca anahtar adlari ve sayilar icerir; adres/parola icermez.
+/// Basa `!` konmus metin okuma hatasidir (ornegin `!StateError`).
+String describeProbe(String? raw) {
+  String cut(String t) {
+    final one = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return one.length > 90 ? '${one.substring(0, 90)}…' : one;
   }
-  if (v == null && a == null) return null;
-  return StreamProgress(video: v, audio: a);
+
+  if (raw == null) return 'okunamadı';
+  if (raw.startsWith('!')) return 'okuma hatası ${cut(raw.substring(1))}';
+  if (raw.trim().isEmpty) return 'boş değer';
+  Object? j;
+  try {
+    j = jsonDecode(raw);
+  } catch (_) {
+    return 'JSON değil: ${cut(raw)}';
+  }
+  if (j is! Map) return 'JSON ama harita değil: ${cut(raw)}';
+  final list = j['ts-per-stream'];
+  if (list == null) return 'ts-per-stream yok, anahtarlar: ${cut(j.keys.join(','))}';
+  if (list is! List) return 'ts-per-stream liste değil';
+  if (list.isEmpty) return 'ts-per-stream boş';
+  final first = list.first;
+  final keys = first is Map ? cut(first.keys.join(',')) : 'harita değil';
+  final p = parseStreamProgress(raw);
+  if (p == null) return 'akış kaydı eksik, alanlar: $keys';
+  return 'video=${p.video != null ? 'var' : 'yok'}, ses=${p.audio != null ? 'var' : 'yok'}';
 }
 
 /// Goruntu donmasi turu:
@@ -275,6 +320,12 @@ enum ProbeState {
 
   final String label;
 }
+
+/// Goruntu izleme okunamiyorsa teshis satiri (aksi halde bos metin).
+String guardDiagLine(ProbeState probe, String? diag) =>
+    probe == ProbeState.unknown && diag != null && diag.isNotEmpty
+        ? '\nKoruma ayrıntısı: $diag'
+        : '';
 
 String guardLine({
   required ProbeState probe,

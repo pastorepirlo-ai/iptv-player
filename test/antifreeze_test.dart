@@ -409,4 +409,69 @@ void main() {
       expect(ProbeState.measuring.label, 'ölçülüyor');
     });
   });
+
+  group('progressFromEntries (alt yol okumasi)', () {
+    test('ilk video ve ilk ses alinir; reader olmayan atlanir', () {
+      final p = progressFromEntries([
+        (type: 'sub', reader: 1.0, end: 2.0),
+        (type: 'video', reader: null, end: 5.0),
+        (type: 'video', reader: 10.0, end: 12.0),
+        (type: 'audio', reader: 9.5, end: null),
+        (type: 'video', reader: 99.0, end: 99.0),
+      ])!;
+      expect(p.video!.reader, 10.0);
+      expect(p.video!.end, 12.0);
+      expect(p.audio!.reader, 9.5);
+      expect(p.audio!.end, isNull);
+    });
+
+    test('kayit yoksa ya da yalnizca bilinmeyen turler varsa null', () {
+      expect(progressFromEntries(const []), isNull);
+      expect(progressFromEntries([(type: 'sub', reader: 1.0, end: 1.0)]), isNull);
+    });
+  });
+
+  group('describeProbe (teshis metni)', () {
+    test('okunamayan degerler', () {
+      expect(describeProbe(null), 'okunamadı');
+      expect(describeProbe(''), 'boş değer');
+      expect(describeProbe('   '), 'boş değer');
+      expect(describeProbe('!StateError'), 'okuma hatası StateError');
+    });
+
+    test('JSON olmayan metin kisaltilir ve tek satir olur', () {
+      final t = describeProbe('seekable-ranges=\n${'x' * 300}');
+      expect(t.startsWith('JSON değil: seekable-ranges= xxx'), isTrue);
+      expect(t.contains('\n'), isFalse);
+      expect(t.length, lessThan(120));
+    });
+
+    test('JSON ama beklenen alan yok: anahtar adlari gorunur', () {
+      expect(
+        describeProbe('{"seekable-ranges":[],"reader-pts":1.0}'),
+        'ts-per-stream yok, anahtarlar: seekable-ranges,reader-pts',
+      );
+      expect(describeProbe('[1]'), startsWith('JSON ama harita değil'));
+      expect(describeProbe('{"ts-per-stream":5}'), 'ts-per-stream liste değil');
+      expect(describeProbe('{"ts-per-stream":[]}'), 'ts-per-stream boş');
+      expect(
+        describeProbe('{"ts-per-stream":[{"type":"video"}]}'),
+        'akış kaydı eksik, alanlar: type',
+      );
+    });
+
+    test('okunabiliyorsa hangi akislar var', () {
+      expect(describeProbe(js(vr: 1, ar: 2)), 'video=var, ses=var');
+      expect(describeProbe(js(vr: 1, ar: 2, audio: false)), 'video=var, ses=yok');
+    });
+
+    test('teshis satiri yalnizca okunamiyorken eklenir', () {
+      expect(guardDiagLine(ProbeState.unknown, 'boş değer'),
+          '\nKoruma ayrıntısı: boş değer');
+      expect(guardDiagLine(ProbeState.unknown, null), '');
+      expect(guardDiagLine(ProbeState.unknown, ''), '');
+      expect(guardDiagLine(ProbeState.ok, 'boş değer'), '');
+      expect(guardDiagLine(ProbeState.measuring, 'x'), '');
+    });
+  });
 }
