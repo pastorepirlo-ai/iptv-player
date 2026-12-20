@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
@@ -30,6 +31,7 @@ import '../services/recents.dart';
 import '../services/refresh_policy.dart';
 import '../services/render_size.dart';
 import '../services/secret_store.dart';
+import '../services/session_trace.dart';
 import '../services/secrets.dart';
 import '../services/sorting.dart';
 import '../services/stall_journal.dart';
@@ -264,6 +266,48 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Kalici takilma gecmisi (son 7 gun, en cok 200 olay). Adres icermez.
   List<JournalEvent> _journal = [];
+
+  // --- Oturum izi (bellek ve ekran durumu, cokme sonrasi incelemek icin).
+  SessionTrace? previousTrace;
+  DateTime _traceStart = DateTime.now();
+  Timer? _traceTimer;
+  int _peakRssMb = 0;
+
+  /// Onceki oturumun son kaydi (yoksa null).
+  String? get previousSessionLine {
+    final t = previousTrace;
+    return t == null ? null : describeTrace(t, DateTime.now());
+  }
+
+  Future<void> _writeTrace() async {
+    try {
+      final rss = ProcessInfo.currentRss ~/ (1024 * 1024);
+      if (rss > _peakRssMb) _peakRssMb = rss;
+      final ic = PaintingBinding.instance.imageCache;
+      final st = player.state;
+      final video = (st.width != null && st.height != null && st.width! > 0)
+          ? ' · ${st.width}×${st.height}'
+          : '';
+      final where = StringBuffer(section.name);
+      final cur = current;
+      if (cur != null) {
+        where.write(' · ${cur.type.name} ${st.playing ? 'oynuyor' : 'duruyor'}$video');
+      }
+      if (Platform.isWindows) where.write(' · çözücü ${settings.hwdec.label}');
+      await _storage.writeTrace(encodeTrace(SessionTrace(
+        started: _traceStart,
+        last: DateTime.now(),
+        rssMb: rss,
+        peakMb: _peakRssMb,
+        imageMb: ic.currentSizeBytes ~/ (1024 * 1024),
+        images: ic.currentSize,
+        channels: channels.length,
+        where: where.toString(),
+      )));
+    } catch (_) {
+      // Iz yazilamazsa uygulama yine de calisir.
+    }
+  }
   List<JournalEvent> get journal => List.unmodifiable(_journal);
   JournalSummary get journalSummary => summarizeJournal(_journal, DateTime.now());
   Timer? _watchdog;
@@ -311,6 +355,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       decodeJournal(await _storage.readJournal()),
       DateTime.now(),
     );
+    previousTrace = decodeTrace(await _storage.readTrace());
+    _traceStart = DateTime.now();
+    _traceTimer = Timer.periodic(const Duration(seconds: 15), (_) => unawaited(_writeTrace()));
     await _checkUpdateResult();
     WidgetsBinding.instance.addObserver(this);
     _adapt.setMaxLevel(
@@ -1082,6 +1129,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       journalSummary: journalSummary.total == 0
           ? null
           : '${journalSummary.line} · ${journalSummary.verdict}',
+      previousSession: previousSessionLine,
       skippedUnsafe: skippedUnsafe,
       includeDecoder: withDecoder,
       hwdecRequested: withDecoder ? await _getStr(kHwdecRawProp) : null,
@@ -2917,6 +2965,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _tick?.cancel();
     _refreshTimer?.cancel();
     _queryTimer?.cancel();
+    _traceTimer?.cancel();
     unawaited(setWifiLock(false));
     _renderTimer?.cancel();
     _renderWSub?.cancel();

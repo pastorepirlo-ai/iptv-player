@@ -49,6 +49,7 @@ String buildDiagnosticReport({
   int maxErrors = 20,
   int skippedUnsafe = 0,
   String? journalSummary,
+  String? previousSession,
   String? hwdecRequested,
   String? hwdecActive,
   bool includeDecoder = false,
@@ -99,6 +100,9 @@ String buildDiagnosticReport({
 
   if (journalSummary != null && journalSummary.isNotEmpty) {
     b.writeln('Takılma geçmişi (24 sa): ${_short(scrubUrls(journalSummary), 300)}');
+  }
+  if (previousSession != null && previousSession.isNotEmpty) {
+    b.writeln('Önceki oturum: ${_short(scrubUrls(previousSession), 400)}');
   }
 
   final recent = errors.reversed.take(maxErrors).toList();

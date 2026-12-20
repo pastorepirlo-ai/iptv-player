@@ -532,6 +532,31 @@ class Storage {
     }
   }
 
+  // --- Oturum izi: cokme sonrasi son bellek/ekran durumunu gostermek icin.
+
+  Future<File> _traceFile() async {
+    final dir = await _dir();
+    return File('${dir.path}${Platform.pathSeparator}session_trace.json');
+  }
+
+  Future<String?> readTrace() async {
+    try {
+      final f = await _traceFile();
+      if (!await f.exists() || await f.length() > 16 * 1024) return null;
+      return await f.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> writeTrace(String text) async {
+    try {
+      await (await _traceFile()).writeAsString(text);
+    } catch (_) {
+      // Yazilamazsa uygulama yine de calisir.
+    }
+  }
+
   // --- EPG onbellegi: acilista rehberi yeniden indirmemek icin diske yazilir.
 
   Future<File> _epgFile(String id) async {

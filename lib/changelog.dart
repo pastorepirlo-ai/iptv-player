@@ -8,6 +8,12 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.21', '2026-12-21', [
+    'Oturum izi: uygulama çalışırken 15 saniyede bir bellek kullanımı, görsel önbelleği, bellekteki kanal sayısı '
+        've hangi ekranda ne oynadığı küçük bir dosyaya yazılır (adres, kullanıcı adı ve şifre yok). Uygulama '
+        'beklenmedik kapanırsa bir sonraki açılışta Ayarlar → Sorun giderme\'de "Önceki oturumun son kaydı" olarak '
+        'görünür; tanılama raporuna da eklenir. Yayına ve görüntü kalitesine dokunulmaz.',
+  ]),
   ChangelogEntry('0.3.20', '2026-12-21', [
     'Windows: kanal ya da kategori değişirken oluşan kasma ve uygulamadan atılma ihtimaline karşı, 0.3.19\'daki '
         '"görüntüyü ekran boyutunda çiz" özelliği artık varsayılan kapalı ve Ayarlar → Oynatıcı\'da "deneysel" bir '

@@ -826,6 +826,18 @@ class _TroubleshootSection extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (app.previousSessionLine != null) ...[
+          const Text('Önceki oturumun son kaydı', style: _heading),
+          const SizedBox(height: 8),
+          Text(app.previousSessionLine!),
+          const SizedBox(height: 4),
+          const Text(
+            'Uygulama beklenmedik kapandıysa kapanmadan önceki son değerler burada görünür. '
+            'Bellek çok yüksekse (birkaç GB) sebep bellek şişmesi olabilir.',
+            style: _hint,
+          ),
+          const Divider(height: 32),
+        ],
         const Text('Takılma geçmişi (son 24 saat)', style: _heading),
         const SizedBox(height: 8),
         Text(sum.verdict),
