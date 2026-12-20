@@ -214,6 +214,15 @@ class _CategorySidebarState extends State<CategorySidebar> {
                 style: TextStyle(fontSize: 12, color: Colors.white54),
               ),
             ),
+            if (app.countingCats)
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: SizedBox(
+                  width: 11,
+                  height: 11,
+                  child: CircularProgressIndicator(strokeWidth: 1.5),
+                ),
+              ),
             Text(
               '${app.liveCats.length}',
               style: const TextStyle(fontSize: 12, color: Colors.white54),

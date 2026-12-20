@@ -14,6 +14,7 @@ import '../models.dart';
 import '../services/antifreeze.dart';
 import '../services/app_settings.dart';
 import '../services/backup.dart';
+import '../services/cat_counts.dart';
 import '../services/country.dart';
 import '../services/diagnostics.dart';
 import '../services/epg_service.dart';
@@ -86,6 +87,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final Set<String> _loadedCats = {};
   final Set<String> _loadingCats = {};
   bool catLoading = false;
+
+  // Film/dizi kategori adetleri (sunucudan sayilir, 24 saat saklanir).
+  final Map<ContentType, Map<String, int>> _catTotals = {};
+  final Map<ContentType, DateTime> _countsAt = {};
+  final Map<ContentType, DateTime> _countsTried = {};
+  final Set<String> _countsBusy = {};
+  bool _countsForce = false;
+
+  /// Gorunen film/dizi bolumunun kategori sayilari su an hesaplaniyor mu?
+  bool get countingCats {
+    final id = active?.id;
+    return id != null && lazySection && _countsBusy.contains('$id:${section.name}');
+  }
 
   // Gorunum: bolum (canli/film/dizi) -> ulke -> kategori -> arama
   ContentType section = ContentType.live;
@@ -447,6 +461,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final (r, cats) = await _fetch(s);
       if (active?.id != s.id) return;
       _applyFetched(s, r, cats);
+      // Elle yenilemede kategori sayilari da hemen yeniden sayilir.
+      if (manual) _countsForce = true;
       _listTriedAt = DateTime.now();
       _listFailed = false;
       await _storage.writeCache(s.id, r.channels, _epgUrl);
@@ -571,6 +587,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           )) {
         await _silentListRefresh(s);
       }
+      // Film/dizi kategori sayilari: listeyi yeniden yuklemez, bu yuzden film ya da
+      // dizi sayfasi aciyken de guncellenir.
+      if (active?.id == s.id) await _ensureCounts();
       if (active?.id == s.id &&
           refreshDue(
             last: _epgTriedAt,
@@ -1014,6 +1033,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _lazyCats = {};
     _loadedCats.clear();
     _loadingCats.clear();
+    _catTotals.clear();
+    _countsAt.clear();
+    _countsTried.clear();
     catLoading = false;
     visible = [];
     tree = [];
@@ -1156,6 +1178,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         loaded: _loadedCats,
         counts: counts,
         hidden: _isHiddenLazy,
+        totals: _catTotals[section],
       );
     } else {
       liveCats = <LiveCat>[];
@@ -1222,8 +1245,87 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         : list;
   }
 
+  /// Film ve dizi kategorilerinin adetlerini hazirlar. Kayitli sayilar hemen
+  /// gosterilir; sunucudan yeniden sayim, kanal listesiyle ayni aralikta (Ayarlar
+  /// > otomatik guncelleme) ya da kullanici listeyi elle yenileyince yapilir.
+  /// Hata sessizce gecilir (eski sayilar kalir), en gec 30 dakika sonra yeniden
+  /// denenir.
+  Future<void> _ensureCounts() async {
+    final s = active;
+    final api = _api();
+    if (s == null || api == null) return;
+    final types = [
+      for (final t in const [ContentType.movie, ContentType.series])
+        if (_lazyCats[t]?.isNotEmpty ?? false) t,
+    ];
+    if (types.isEmpty) return;
+
+    var shown = false;
+    for (final t in types) {
+      if (_catTotals.containsKey(t)) continue;
+      final saved = _storage.loadCatCounts(s.id, t);
+      if (saved == null) continue;
+      _catTotals[t] = saved.counts;
+      _countsAt[t] = saved.at;
+      shown = true;
+    }
+    if (shown) {
+      _applyFilter();
+      notifyListeners();
+    }
+
+    final force = _countsForce;
+    _countsForce = false;
+    for (final t in types) {
+      if (active?.id != s.id) return;
+      await _countOne(s, api, t, force);
+    }
+  }
+
+  Future<void> _countOne(
+    PlaylistSource s,
+    XtreamApi api,
+    ContentType t,
+    bool force,
+  ) async {
+    final busyKey = '${s.id}:${t.name}';
+    if (_countsBusy.contains(busyKey)) return;
+    final now = DateTime.now();
+    final at = _countsAt[t];
+    if (!force) {
+      final due = at == null ||
+          refreshDue(last: at, now: now, hours: settings.listRefreshHours);
+      if (!due) return;
+      final tried = _countsTried[t];
+      if (tried != null && now.difference(tried) < kCatCountsRetry) return;
+      // Eski sayilari yenilemek icin buyuk indirme oynatmayi bozmasin.
+      if (at != null && current != null && player.state.playing) return;
+    }
+
+    _countsBusy.add(busyKey);
+    _countsTried[t] = now;
+    notifyListeners();
+    try {
+      final counts = await api.categoryCounts(t);
+      if (active?.id != s.id) return;
+      final doneAt = DateTime.now();
+      _catTotals[t] = counts;
+      _countsAt[t] = doneAt;
+      await _storage.saveCatCounts(s.id, t, counts, doneAt);
+    } catch (_) {
+      // Sayilar olmadan da kategoriler kullanilir; eski sayilar kalir.
+    } finally {
+      _countsBusy.remove(busyKey);
+      if (active?.id == s.id) {
+        _applyFilter();
+        notifyListeners();
+      }
+    }
+  }
+
   /// Film/dizi kategorisi secilince icerigini sunucudan alir.
   Future<void> _ensureLoaded() async {
+    unawaited(_ensureCounts());
     if (!lazySection ||
         country == kFav ||
         country == kRecent ||

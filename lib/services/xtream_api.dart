@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models.dart';
+import 'cat_counts.dart';
 import 'country.dart';
 import 'item_info.dart';
 import 'live_cats.dart';
@@ -68,15 +69,19 @@ class XtreamApi {
     return checkWebUrl(s, allowLocal: _localServer).ok ? s : null;
   }
 
-  Future<dynamic> _get(String action, [Map<String, String>? extra]) async {
+  Uri _apiUri(String action, [Map<String, String>? extra]) {
     final v = checkWebUrl(server, allowLocal: true);
     if (!v.ok) throw NetGuardException(v.reason);
-    final uri = Uri.parse('$server/player_api.php').replace(queryParameters: {
+    return Uri.parse('$server/player_api.php').replace(queryParameters: {
       'username': username,
       'password': password,
       if (action.isNotEmpty) 'action': action,
       ...?extra,
     });
+  }
+
+  Future<dynamic> _get(String action, [Map<String, String>? extra]) async {
+    final uri = _apiUri(action, extra);
     final client = http.Client();
     try {
       return await _fetch(client, uri).timeout(const Duration(seconds: 120));
@@ -226,6 +231,45 @@ class XtreamApi {
 
   Future<List<LazyCat>> seriesCategories(GeoClassifier geo) =>
       _lazyCats('get_series_categories', ContentType.series, geo);
+
+  /// Film ya da dizi kategorilerinin icerik sayilari (kategori no -> adet).
+  /// Tum liste tek istekle istenir ama bellege alinmaz; akarken yalnizca
+  /// "category_id" alanlari sayilir. Yanit boyut ve sure sinirina tabidir.
+  Future<Map<String, int>> categoryCounts(ContentType type) async {
+    final action = type == ContentType.movie ? 'get_vod_streams' : 'get_series';
+    final uri = _apiUri(action);
+    final client = http.Client();
+    try {
+      final req = http.Request('GET', uri)
+        ..headers['User-Agent'] = userAgent ?? kUserAgent;
+      final res = await client.send(req).timeout(const Duration(seconds: 120));
+      if (res.statusCode != 200) {
+        throw Exception('Sunucu hata verdi (${res.statusCode})');
+      }
+      final len = res.contentLength;
+      if (len != null && len > kMaxApiBytes) {
+        throw const NetGuardException('Sunucu yanıtı çok büyük, okuma durduruldu');
+      }
+      var first = true;
+      final guarded = limitStream(
+        res.stream,
+        kMaxApiBytes,
+        what: 'Sunucu yanıtı',
+        maxTime: kMaxCountTime,
+      ).map((chunk) {
+        if (first) {
+          first = false;
+          ensureNotMarkup(chunk);
+        }
+        return chunk;
+      });
+      final counts = await countCategoryIds(guarded);
+      if (counts.isEmpty) throw Exception('Kategori sayıları alınamadı');
+      return counts;
+    } finally {
+      client.close();
+    }
+  }
 
   /// Tek bir film kategorisinin icerigi.
   Future<List<Channel>> moviesIn(LazyCat cat) async {

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
 import 'backup.dart' show kPerSourceKeys;
+import 'cat_counts.dart';
 import 'library_prefs.dart';
 import 'migrations.dart';
 import 'secret_store.dart';
@@ -300,6 +301,22 @@ class Storage {
     );
   }
 
+  // ------------------------------------------------- Film/dizi kategori sayilari
+
+  /// Sunucudan sayilmis kategori adetleri (kaynak ve tur basina; gizli bilgi yok).
+  CatCountsCache? loadCatCounts(String sourceId, ContentType t) {
+    final raw = _p.getString('cnt_${sourceId}_${t.name}');
+    return raw == null ? null : decodeCatCounts(raw);
+  }
+
+  Future<void> saveCatCounts(
+    String sourceId,
+    ContentType t,
+    Map<String, int> counts,
+    DateTime at,
+  ) =>
+      _p.setString('cnt_${sourceId}_${t.name}', encodeCatCounts(counts, at));
+
   // ------------------------------------------------------------ TMDb anahtari
 
   static const String _tmdbKeyName = 'iptv.app.tmdb';
@@ -497,6 +514,9 @@ class Storage {
     await _p.remove('prog_$id');
     await _p.remove('hid_$id');
     await _p.remove('wat_$id');
+    for (final t in ContentType.values) {
+      await _p.remove('cnt_${id}_${t.name}');
+    }
   }
 
   /// Secilen M3U dosyasini uygulamanin kendi klasorune kopyalar

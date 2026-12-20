@@ -8,6 +8,15 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.13', '2026-12-20', [
+    'Film ve dizi kategorilerinin yanında içerik sayısı hep görünür (örnek: "TR/Film ⚡ Aksiyon Filmleri 2137"), '
+        'kategoriyi açmadan da. Sayılar sağlayıcıdan tek istekle sayılır (liste belleğe alınmaz) ve kaydedilir; '
+        'bir sonraki açılışta hemen görünür.',
+    'Sayılar kendiliğinden yenilenir: sağlayıcı içerik eklediğinde ya da sildiğinde, otomatik liste güncellemesi '
+        'aralığında (Ayarlar → Genel) ve sen "Listeyi yenile"ye bastığında. Güncelleme sürerken kategori başlığında '
+        'küçük bir dönen simge görünür; hata olursa eski sayılar kalır.',
+    'Oynatma sırasında eski sayıları yenilemek için büyük indirme yapılmaz; ilk sayım ise bekletilmez.',
+  ]),
   ChangelogEntry('0.3.12', '2026-12-20', [
     'Film ve dizi kategorileri artık sağlayıcının kendi adları ve kendi sırasıyla düz liste olarak görünür '
         '(örnek: "TR/Film ⚡ Aksiyon Filmleri"); ülkeye göre bölünmez. Kategori sayısı kenar çubuğunun '

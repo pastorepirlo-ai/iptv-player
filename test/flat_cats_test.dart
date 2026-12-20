@@ -46,6 +46,29 @@ void main() {
       expect([for (final e in out) e.count], [40, 0, null]);
     });
 
+    test('sunucudan sayilan adet varsa herkes icin gosterilir, yuklenmis olsa da', () {
+      final a = _lc('1', 0, name: 'A');
+      final b = _lc('2', 1, name: 'B');
+      final c = _lc('3', 2, name: 'C');
+      final out = buildLazyFlatCats([a, b, c],
+          loaded: {a.key},
+          counts: {'id:1': 7},
+          hidden: (_) => false,
+          totals: {'1': 2137, '2': 50});
+      // A yuklu ama sunucu sayisi tercih edilir; C sayimda yok -> 0.
+      expect([for (final e in out) e.count], [2137, 50, 0]);
+    });
+
+    test('sayimda olmayan ama yuklenmis kategori kesin adedi gosterir', () {
+      final a = _lc('1', 0, name: 'A');
+      final out = buildLazyFlatCats([a],
+          loaded: {a.key},
+          counts: {'id:1': 7},
+          hidden: (_) => false,
+          totals: {'9': 1});
+      expect(out.single.count, 7);
+    });
+
     test('gizli kategori listede olmaz', () {
       final a = _lc('1', 0, name: 'A');
       final b = _lc('2', 1, name: 'B');
@@ -129,6 +152,50 @@ void main() {
       expect(list[0].added, 1710000000);
       expect(list[1].added, isNull);
       expect(list[0].catName, 'TR/Dizi ⚡ Netflix');
+    });
+
+    test('categoryCounts: tum listeyi akitip kategori basina sayar', () async {
+      final body = jsonEncode([
+        {'stream_id': 1, 'name': 'Ürün ⚡', 'category_id': '5'},
+        {'stream_id': 2, 'name': 'B', 'category_id': '5'},
+        {'stream_id': 3, 'name': 'C', 'category_id': 12},
+        {'stream_id': 4, 'name': 'D', 'category_id': null},
+        {'stream_id': 5, 'name': 'E', 'category_ids': [5]},
+      ]);
+      final counts = await http.runWithClient(
+        () => api.categoryCounts(ContentType.movie),
+        () => MockClient((r) async {
+          expect(r.url.queryParameters['action'], 'get_vod_streams');
+          expect(r.url.queryParameters.containsKey('category_id'), isFalse);
+          return http.Response.bytes(utf8.encode(body), 200);
+        }),
+      );
+      expect(counts, {'5': 2, '12': 1});
+    });
+
+    test('categoryCounts: dizi icin get_series istenir', () async {
+      String? action;
+      await http.runWithClient(
+        () => api.categoryCounts(ContentType.series),
+        () => MockClient((r) async {
+          action = r.url.queryParameters['action'];
+          return _json([
+            {'series_id': 1, 'category_id': '3'}
+          ]);
+        }),
+      );
+      expect(action, 'get_series');
+    });
+
+    test('categoryCounts: web sayfasi, hata kodu ve bos yanit hata verir', () async {
+      Future<void> run(http.Response r) => http.runWithClient(
+            () => api.categoryCounts(ContentType.movie),
+            () => MockClient((_) async => r),
+          );
+      await expectLater(
+          run(http.Response('<html><body>Giris</body></html>', 200)), throwsException);
+      await expectLater(run(http.Response('x', 503)), throwsException);
+      await expectLater(run(http.Response('[]', 200)), throwsException);
     });
 
     test('Channel JSON gidis donus: added korunur, eski kayitta null', () {

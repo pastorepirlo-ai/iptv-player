@@ -70,13 +70,17 @@ List<LiveCat> buildLiveCats(Iterable<Channel> live) {
 
 /// Film ve dizide (kategori kategori yuklenen Xtream) kenar cubugu listesi:
 /// saglayicinin TUM kategorileri, kendi adlari ve sirasiyla. [loaded]: icerigi
-/// yuklenmis kategori anahtarlari ([LazyCat.key]); sayi yalnizca onlar icin
-/// bilinir ([counts]: [LazyCat.flatKey] -> adet). [hidden] gizlenenleri eler.
+/// yuklenmis kategori anahtarlari ([LazyCat.key]); [counts]: yuklenenlerin kesin
+/// adedi ([LazyCat.flatKey] -> adet). Sayi once sunucudan sayilmis [totals]'tan
+/// gelir (kategori no -> adet; saglayici guncelleyince yenilenir). Orada yoksa
+/// yuklenmisse kesin adet, yuklenmemisse 0; [totals] hic yoksa (null) yuklenmeyen
+/// kategorilerde bos kalir. [hidden] gizlenenleri eler.
 List<LiveCat> buildLazyFlatCats(
   Iterable<LazyCat> cats, {
   required Set<String> loaded,
   required Map<String, int> counts,
   required bool Function(LazyCat) hidden,
+  Map<String, int>? totals,
 }) {
   final list = cats.where((c) => !hidden(c)).toList()
     ..sort((a, b) => a.order.compareTo(b.order));
@@ -85,7 +89,10 @@ List<LiveCat> buildLazyFlatCats(
       LiveCat(
         c.flatKey,
         c.title,
-        loaded.contains(c.key) ? (counts[c.flatKey] ?? 0) : null,
+        totals?[c.id] ??
+            (loaded.contains(c.key)
+                ? (counts[c.flatKey] ?? 0)
+                : (totals == null ? null : 0)),
       ),
   ];
 }

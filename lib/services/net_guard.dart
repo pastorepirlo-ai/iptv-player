@@ -33,6 +33,9 @@ const int kMaxEpgXmlBytes = 800 * 1024 * 1024;
 /// EPG indirme + ayristirma icin toplam sure siniri.
 const Duration kMaxEpgTime = Duration(minutes: 10);
 
+/// Film/dizi kategori sayilari icin tum listeyi akitirken toplam sure siniri.
+const Duration kMaxCountTime = Duration(minutes: 6);
+
 /// Bir listede en cok bu kadar yayin satiri okunur.
 const int kMaxPlaylistEntries = 400000;
 

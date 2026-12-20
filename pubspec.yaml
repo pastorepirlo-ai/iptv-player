@@ -1,7 +1,7 @@
 name: iptv_player
 description: Kisisel IPTV oynatici (Android ve Windows)
 publish_to: "none"
-version: 0.3.12+19
+version: 0.3.13+20
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
