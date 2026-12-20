@@ -8,6 +8,12 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.19', '2026-12-21', [
+    'Windows: büyük ekranda bulanıklık giderildi. Video kendi küçük boyutunda çizilip ekrana büyütülüyordu; '
+        'artık görüntü kalitesi "Kalite" iken (Windows\'ta varsayılan) video ekrandaki boyutuna yakın çiziliyor ve '
+        'büyütmeyi oynatıcının keskin ölçekleyicisi yapıyor (üst sınır 2560×1440). "Varsayılan" seçilirse '
+        'eski davranışa döner. Android\'de değişiklik yok.',
+  ]),
   ChangelogEntry('0.3.18', '2026-12-21', [
     'Görüntü keskinliği: video ekrana büyütülürken Flutter\'ın en düşük kaliteli (bulanık) ölçeklemesi kullanılıyordu; '
         'sağlayıcının yayını aynı olsa da başka uygulamalara göre yumuşak görünebiliyordu. Artık yüksek kaliteli '

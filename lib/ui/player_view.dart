@@ -255,7 +255,11 @@ class _PlayerViewState extends State<PlayerView> {
                 fit: StackFit.expand,
                 children: [
                   LayoutBuilder(
-                    builder: (context, box) => Video(
+                    builder: (context, box) {
+                      // Windows: mpv'nin cizim boyutunu ekrandaki video boyutuna yaklastirir.
+                      final dpr = MediaQuery.devicePixelRatioOf(context);
+                      app.updateRenderBox(box.maxWidth * dpr, box.maxHeight * dpr);
+                      return Video(
                       controller: app.video,
                       controls: NoVideoControls,
                       fit: fitOf(app.scaleMode),
@@ -273,7 +277,8 @@ class _PlayerViewState extends State<PlayerView> {
                         ),
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
                       ),
-                    ),
+                    );
+                    },
                   ),
                   StreamBuilder<bool>(
                     stream: app.player.stream.buffering,

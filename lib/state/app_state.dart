@@ -28,6 +28,7 @@ import '../services/playback_policy.dart';
 import '../services/playlist_fetch.dart';
 import '../services/recents.dart';
 import '../services/refresh_policy.dart';
+import '../services/render_size.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
 import '../services/sorting.dart';
@@ -346,6 +347,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
     });
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
+    _initRenderSize();
     _playSub = player.stream.playing.listen((p) {
       // Duraklatmadan donunce bekleme suresi yeniden baslar.
       if (p) _lastAdvance = DateTime.now();
@@ -752,6 +754,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await _applyBuffer();
     }
     await _syncExtra(now);
+    _scheduleRenderSize();
   }
 
   // ------------------------------------------------------- Oynatma politikasi
@@ -2765,9 +2768,67 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _storage.savePicture(picture);
   }
 
+  // --- Windows: mpv cizim boyutunu ekrandaki video boyutuna yaklastirir. ---
+  double _boxW = 0;
+  double _boxH = 0;
+  Timer? _renderTimer;
+  StreamSubscription<int?>? _renderWSub;
+  StreamSubscription<int?>? _renderHSub;
+  RenderSize? _renderApplied;
+
+  /// Oynatici alaninin fiziksel piksel boyutu (arayuz bildirir). Yalnizca
+  /// Windows'ta ve goruntu kalitesi "Kalite" iken cizim boyutu degisir.
+  void updateRenderBox(double wPx, double hPx) {
+    if (!Platform.isWindows || !wPx.isFinite || !hPx.isFinite) return;
+    if ((wPx - _boxW).abs() < 2 && (hPx - _boxH).abs() < 2) return;
+    _boxW = wPx;
+    _boxH = hPx;
+    _scheduleRenderSize();
+  }
+
+  void _initRenderSize() {
+    if (!Platform.isWindows) return;
+    // Video boyutu degisince (kanal degisimi) media_kit kendi boyutuna doner;
+    // istedigimiz boyutu yeniden uygulariz.
+    _renderWSub = player.stream.width.listen((_) {
+      _renderApplied = null;
+      _scheduleRenderSize();
+    });
+    _renderHSub = player.stream.height.listen((_) {
+      _renderApplied = null;
+      _scheduleRenderSize();
+    });
+  }
+
+  void _scheduleRenderSize() {
+    if (!Platform.isWindows) return;
+    _renderTimer?.cancel();
+    _renderTimer = Timer(const Duration(milliseconds: 350), () => unawaited(_applyRenderSize()));
+  }
+
+  Future<void> _applyRenderSize() async {
+    try {
+      final want = settings.renderQuality == RenderQuality.high
+          ? renderSizeFor(
+              videoW: player.state.width ?? 0,
+              videoH: player.state.height ?? 0,
+              boxW: _boxW,
+              boxH: _boxH,
+              cover: scaleMode == ScaleMode.fill,
+            )
+          : null;
+      if (want == _renderApplied) return;
+      _renderApplied = want;
+      await video.setSize(width: want?.width, height: want?.height);
+    } catch (_) {
+      // Cizim boyutu ayari basarisiz olursa video kendi boyutunda cizilir.
+    }
+  }
+
   Future<void> setScaleMode(ScaleMode m) async {
     scaleMode = m;
     notifyListeners();
+    _scheduleRenderSize();
     await _storage.saveScaleMode(m.name);
   }
 
@@ -2841,6 +2902,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _refreshTimer?.cancel();
     _queryTimer?.cancel();
     unawaited(setWifiLock(false));
+    _renderTimer?.cancel();
+    _renderWSub?.cancel();
+    _renderHSub?.cancel();
     _devSub?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();
