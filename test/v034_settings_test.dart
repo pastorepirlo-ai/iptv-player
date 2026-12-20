@@ -192,6 +192,9 @@ void main() {
       final q = f(q: RenderQuality.high);
       expect(q['scale'], 'ewa_lanczossharp');
       expect(q['cscale'], 'ewa_lanczossharp');
+      expect(q['dscale'], 'mitchell');
+      expect(q['correct-downscaling'], 'yes');
+      expect(f()['dscale'], isNull);
       expect(f(pass: true)['audio-spdif'], 'ac3,eac3,dts');
     });
 

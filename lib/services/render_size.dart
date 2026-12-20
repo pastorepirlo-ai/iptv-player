@@ -1,7 +1,9 @@
 /// Windows'ta mpv'nin cizim boyutu. Varsayilan olarak video kendi boyutunda
-/// cizilir ve ekran buyuk olunca Flutter bu kucuk goruntuyu buyutur (bulanik).
+/// cizilir; ekran videodan buyukse Flutter kucuk goruntuyu buyutur (bulanik),
+/// videodan kucukse (ornegin 4K yayin dizustu ekraninda) buyuk goruntuyu ozel
+/// bir sure suzgeci olmadan kucultur (kenarlarda kirik ve yumusak gorunum).
 /// Burada, ekranda gorunecek boyuta yakin bir cizim boyutu hesaplanir; boylece
-/// buyutmeyi mpv'nin keskin olcekleyicisi yapar.
+/// buyutmeyi de kucultmeyi de mpv'nin kendi olcekleyicisi yapar.
 library;
 
 import 'dart:math' as math;
@@ -29,11 +31,14 @@ class RenderSize {
 const int kRenderMaxWidth = 2560;
 const int kRenderMaxHeight = 1440;
 
+/// Bundan dar bir alan gecici sayilir (pencere kucultulmus olabilir).
+const int kRenderMinWidth = 320;
+
 /// Ekrandaki video alani [boxW] x [boxH] piksel iken videonun ([videoW] x
-/// [videoH]) cizilecegi boyut. Yerel boyut yeterliyse (video ekrandan buyuk ya da
-/// esit) null doner: mpv kendi boyutunda cizer. [cover]: ekrani dolduracak
-/// bicimde kirpilarak gosterilirken (BoxFit.cover) buyutme orani daha buyuktur.
-/// En-boy orani korunur, boyutlar cift sayidir.
+/// [videoH]) cizilecegi boyut. Oran yaklasik 1 ise (+-%5) null doner: mpv kendi
+/// boyutunda cizer. Buyutmede ust sinir [kRenderMaxWidth] x [kRenderMaxHeight].
+/// [cover]: ekrani dolduracak bicimde kirpilarak gosterilirken (BoxFit.cover)
+/// oran daha buyuktur. En-boy orani korunur, boyutlar cift sayidir.
 RenderSize? renderSizeFor({
   required int videoW,
   required int videoH,
@@ -45,15 +50,21 @@ RenderSize? renderSizeFor({
   final sx = boxW / videoW;
   final sy = boxH / videoH;
   var s = cover ? math.max(sx, sy) : math.min(sx, sy);
-  // %5'ten kucuk buyutme icin cizimi degistirmeye degmez.
-  if (s <= 1.05) return null;
-  final cap = math.min(kRenderMaxWidth / (videoW * s), kRenderMaxHeight / (videoH * s));
-  if (cap < 1) s *= cap;
-  if (s <= 1.05) return null;
+  // %5'ten kucuk fark icin cizimi degistirmeye degmez.
+  if ((s - 1).abs() <= 0.05) return null;
+  if (s > 1) {
+    final cap = math.min(kRenderMaxWidth / (videoW * s), kRenderMaxHeight / (videoH * s));
+    if (cap < 1) s *= cap;
+    if (s <= 1.05) return null;
+  }
   int even(double v) {
     final n = v.round();
     return n.isEven ? n : n + 1;
   }
 
-  return RenderSize(even(videoW * s), even(videoH * s));
+  final w = even(videoW * s);
+  final h = even(videoH * s);
+  // Alan gecici olarak cok kucukse (pencere kucultuldu) cizimi degistirme.
+  if (w < kRenderMinWidth) return null;
+  return RenderSize(w, h);
 }

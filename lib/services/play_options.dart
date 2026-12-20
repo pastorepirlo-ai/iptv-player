@@ -326,6 +326,10 @@ Map<String, String> extraProps({
   if (quality == RenderQuality.high) {
     m['scale'] = 'ewa_lanczossharp';
     m['cscale'] = 'ewa_lanczossharp';
+    // Buyuk goruntuyu (ornegin 4K) kucultururken: gpu-hq'nun kullandigi ucuz ve
+    // keskin suzgec; ewa_lanczossharp ile kucultmek dizustu ekran kartini yorar.
+    m['dscale'] = 'mitchell';
+    m['correct-downscaling'] = 'yes';
   }
   if (passthrough && windows) m['audio-spdif'] = kPassthroughCodecs;
   m.addAll(custom);

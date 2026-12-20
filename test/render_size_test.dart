@@ -13,11 +13,23 @@ void main() {
       expect(r, const RenderSize(1920, 1080));
     });
 
-    test('video alandan buyuk ya da esitse yerel boyut (null)', () {
+    test('oran yaklasik 1 ise yerel boyut (null)', () {
       expect(renderSizeFor(videoW: 1920, videoH: 1080, boxW: 1920, boxH: 1080), isNull);
-      expect(renderSizeFor(videoW: 1920, videoH: 1080, boxW: 1280, boxH: 720), isNull);
-      // %5'ten kucuk buyutme icin degismez.
+      // %5'ten kucuk fark icin degismez (buyutme ve kucultme).
       expect(renderSizeFor(videoW: 1920, videoH: 1080, boxW: 2000, boxH: 1125), isNull);
+      expect(renderSizeFor(videoW: 1920, videoH: 1080, boxW: 1850, boxH: 1040), isNull);
+    });
+
+    test('4K yayin 1080p alanda: alan boyutunda cizilir (mpv kucultur)', () {
+      expect(renderSizeFor(videoW: 3840, videoH: 2160, boxW: 1920, boxH: 1080),
+          const RenderSize(1920, 1080));
+      final r = renderSizeFor(videoW: 3840, videoH: 2160, boxW: 1366, boxH: 768)!;
+      expect(r.width, lessThan(3840));
+      expect((r.width / r.height - 16 / 9).abs(), lessThan(0.02));
+    });
+
+    test('pencere gecici olarak cok kucukse cizim degismez', () {
+      expect(renderSizeFor(videoW: 1920, videoH: 1080, boxW: 160, boxH: 90), isNull);
     });
 
     test('ust sinir: 4K ekranda 2560x1440 asilmaz', () {
@@ -29,6 +41,10 @@ void main() {
 
     test('ust sinir sonrasi buyutme kalmazsa null', () {
       expect(renderSizeFor(videoW: 2560, videoH: 1440, boxW: 3840, boxH: 2160), isNull);
+    });
+
+    test('ust sinir yalnizca buyutmede gecerli: 4K video 4K ekranda yerel', () {
+      expect(renderSizeFor(videoW: 3840, videoH: 2160, boxW: 3840, boxH: 2160), isNull);
     });
 
     test('4:3 video: oran bozulmaz, boyutlar cift', () {
