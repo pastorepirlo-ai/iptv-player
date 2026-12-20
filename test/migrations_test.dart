@@ -179,4 +179,28 @@ void main() {
       }
     });
   });
+
+  group('surum 4: goruntu kalitesi', () {
+    test('setRenderQualityHigh: varsayilani Kalite yapar, Kalite ise dokunmaz', () {
+      final a = <String, dynamic>{'renderQuality': 'standard', 'x': 1};
+      expect(setRenderQualityHigh(a), isTrue);
+      expect(a['renderQuality'], 'high');
+      expect(a['x'], 1);
+      expect(setRenderQualityHigh(a), isFalse);
+      final b = <String, dynamic>{};
+      expect(setRenderQualityHigh(b), isTrue);
+      expect(b['renderQuality'], 'high');
+    });
+
+    test('adim yalnizca Windows konaginda ayari degistirir', () async {
+      final ctx = await _ctx({
+        'app_settings': jsonEncode({'renderQuality': 'standard', 'epgRefreshHours': 3}),
+      });
+      expect(await runMigrations(ctx), isNull);
+      final j = jsonDecode(ctx.prefs.getString('app_settings')!) as Map<String, dynamic>;
+      expect(j['renderQuality'], Platform.isWindows ? 'high' : 'standard');
+      expect(j['epgRefreshHours'], 3);
+      expect(ctx.prefs.getInt(kSchemaKey), 4);
+    });
+  });
 }

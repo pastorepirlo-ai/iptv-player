@@ -10,9 +10,11 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'play_options.dart' show RenderQuality;
 import 'secret_store.dart';
 
 /// Surum numarasinin saklandigi anahtar.
@@ -53,9 +55,35 @@ Future<void> _listRefreshOff(MigrationContext ctx) async {
   await ctx.prefs.setString('app_settings', jsonEncode(j));
 }
 
+/// Saf yardimci: kayitli ayar haritasinda goruntu kalitesini "Kalite" yapar.
+/// Degisiklik yapildiysa true doner.
+bool setRenderQualityHigh(Map<String, dynamic> j) {
+  if (j['renderQuality'] == RenderQuality.high.name) return false;
+  j['renderQuality'] = RenderQuality.high.name;
+  return true;
+}
+
+/// Surum 4: Windows'ta goruntu kalitesi "Kalite" olur (daha keskin renk ve
+/// olcekleme; masaustu ekran karti bunu rahat tasir). Kullanici sonradan
+/// "Varsayilan"a donerse korunur (adim tekrar calismaz). Android'e dokunulmaz:
+/// zayif TV kutularinda kare atlamasina yol acabilir, isteyen ayardan acar.
+Future<void> _renderQualityHigh(MigrationContext ctx) async {
+  if (!Platform.isWindows) return;
+  final raw = ctx.prefs.getString('app_settings');
+  Map<String, dynamic> j = <String, dynamic>{};
+  if (raw != null && raw.isNotEmpty) {
+    final d = jsonDecode(raw);
+    if (d is! Map<String, dynamic>) return;
+    j = d;
+  }
+  if (!setRenderQualityHigh(j)) return;
+  await ctx.prefs.setString('app_settings', jsonEncode(j));
+}
+
 /// Bugunku adimlar.
 final List<Migration> kMigrations = <Migration>[
   Migration(3, 'liste-yenileme-kapali', _listRefreshOff),
+  Migration(4, 'goruntu-kalitesi-yuksek', _renderQualityHigh),
 ];
 
 int schemaTarget([List<Migration>? steps]) {

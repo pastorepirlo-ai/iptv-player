@@ -12,6 +12,8 @@ const List<ChangelogEntry> kChangelog = [
     'Görüntü keskinliği: video ekrana büyütülürken Flutter\'ın en düşük kaliteli (bulanık) ölçeklemesi kullanılıyordu; '
         'sağlayıcının yayını aynı olsa da başka uygulamalara göre yumuşak görünebiliyordu. Artık yüksek kaliteli '
         '(bikübik) ölçekleme kullanılıyor. Yayına, çözücüye ve ses ayarlarına dokunulmadı.',
+    'Windows: görüntü kalitesi ayarı bir kez "Kalite" yapıldı (daha keskin renk geçişleri ve ölçekleme). '
+        'İstersen Ayarlar → Oynatıcı\'dan "Varsayılan"a döndürebilirsin; Android\'e dokunulmadı.',
   ]),
   ChangelogEntry('0.3.17', '2026-12-21', [
     'Kasma (kare kaybı) algılama: yayın akarken kareler çok atlanıyor ve tamponda veri varsa, sorun ağda değil '

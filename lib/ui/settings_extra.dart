@@ -308,8 +308,9 @@ class PlayerExtraSettings extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Ton eşleme, SDR ekranlarda HDR içeriği etkiler. Kalite ölçekleme daha fazla '
-          'GPU kullanır; zayıf telefonlarda takılma yapabilir. Seçimi geri alınca '
+          'Ton eşleme, SDR ekranlarda HDR içeriği etkiler. Kalite seçeneği renkleri ve kenarları '
+          'daha keskin çözer ama daha fazla GPU kullanır; zayıf telefonlarda ve TV kutularında '
+          'takılma yapabilir. Windows\'ta varsayılan olarak Kalite seçilidir. Seçimi geri alınca '
           'eski değer döner.',
           style: _hint,
         ),
