@@ -8,6 +8,23 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.14', '2026-12-20', [
+    'Android TV: uygulama TV ana ekranında kendi afişiyle görünür ve kumandayla kullanılır. OK tuşu oynatıcı '
+        'menüsünü açar; menüde yön tuşlarıyla düğmeler arasında gezilir, OK çalıştırır. Oynat/duraklat, ileri/geri '
+        'sar, kanal artı/eksi ve sonraki/önceki tuşları çalışır. Geri tuşu önce menüyü, sonra tam ekranı kapatır. '
+        'Odaktaki öğe beyaz çerçeveyle görünür. Telefon ve Windows kullanımı değişmedi.',
+    'Android: uygulama arka plandan dönünce yayın kendiliğinden devam eder. Canlı yayın 15 saniyeden uzun '
+        'aradan sonra yeniden açılıp canlıya döner; film ve dizi bölümü kaldığı yerden sürer. Duraklattıysan '
+        'dokunulmaz.',
+    'Film ve dizi kenar çubuğunda "Tüm filmler" ve "Tüm diziler" satırı: bütün kategorilerin içeriği tek listede, '
+        'kategoriler arka planda 3\'er 3\'er yüklenir (üstte kaç kategorinin yüklendiği yazar). Çok büyük '
+        'listelerde yükleme zaman alabilir.',
+    'Windows: oynatıcı ayarındaki D3D11VA ve NVDEC seçenekleri kaldırıldı; bunlar gerçekte yazılım çözücüye '
+        'düşüyordu. Bu seçenekleri kullananların ayarı "Uyumlu"ya taşınır (donanım çözücü korunur). '
+        'Yayın bilgisindeki "Çözücü" satırında seçimin yanında mpv\'nin gerçekte kullandığı değer de yazar; '
+        'Sorun giderme raporuna da eklenir.',
+    'Geliştirme: otomatik derlemede analiz hatası ya da başarısız test artık yayını durdurur; testler Windows\'ta da çalışır.',
+  ]),
   ChangelogEntry('0.3.13', '2026-12-20', [
     'Film ve dizi kategorilerinin yanında içerik sayısı hep görünür (örnek: "TR/Film ⚡ Aksiyon Filmleri 2137"), '
         'kategoriyi açmadan da. Sayılar sağlayıcıdan tek istekle sayılır (liste belleğe alınmaz) ve kaydedilir; '
