@@ -382,4 +382,113 @@ void main() {
       expect(guardDiagLine(ProbeState.measuring, 'x'), '');
     });
   });
+
+  group('StutterDetector: kasma (kare kaybi)', () {
+    StutterHit? feed(StutterDetector d, int sec, int drops,
+            {double? fps = 25, bool healthy = true}) =>
+        d.add(at(sec), drops: drops, fps: fps, cacheHealthy: healthy);
+
+    test('ilk olcumlerde (pencere dolmadan) karar vermez', () {
+      final d = StutterDetector();
+      expect(feed(d, 0, 0), isNull);
+      expect(feed(d, 4, 500), isNull);
+      expect(feed(d, 8, 1000), isNull);
+    });
+
+    test('tamponda veri varken pencerede cok kare atlanirsa kasma sayar', () {
+      final d = StutterDetector();
+      StutterHit? hit;
+      for (var s = 0; s <= 20; s += 4) {
+        // 25 fps x 20 sn = 500 kare beklenir; 4 sn'de 30 kare atlaniyor = 120/500
+        hit = feed(d, s, s * 8) ?? hit;
+      }
+      expect(hit, isNotNull);
+      expect(hit!.drops, greaterThanOrEqualTo(kStutterMinDrops));
+      expect(hit.ratio, greaterThanOrEqualTo(kStutterDropRatio));
+      expect(hit.text, startsWith('%'));
+    });
+
+    test('az kare kaybi (normal baslangic atlamalari) kasma sayilmaz', () {
+      final d = StutterDetector();
+      StutterHit? hit;
+      for (var s = 0; s <= 40; s += 4) {
+        hit = feed(d, s, s ~/ 4) ?? hit; // 20 sn'de 5 kare
+      }
+      expect(hit, isNull);
+    });
+
+    test('tamponda veri yoksa (ag sorunu) sayilmaz ve olcum sifirlanir', () {
+      final d = StutterDetector();
+      for (var s = 0; s <= 20; s += 4) {
+        expect(feed(d, s, s * 20, healthy: false), isNull);
+      }
+      // saglikli olcum bastan baslar: pencere dolmadan karar yok
+      expect(feed(d, 24, 600), isNull);
+    });
+
+    test('sayac okunamazsa (null) hicbir sey olmaz', () {
+      final d = StutterDetector();
+      for (var s = 0; s <= 40; s += 4) {
+        expect(d.add(at(s), drops: null, fps: 25, cacheHealthy: true), isNull);
+      }
+    });
+
+    test('sayac azalirsa (yeni oynatma) bastan baslar', () {
+      final d = StutterDetector();
+      for (var s = 0; s <= 12; s += 4) {
+        feed(d, s, s * 8);
+      }
+      expect(feed(d, 16, 0), isNull);
+      expect(feed(d, 20, 0), isNull);
+    });
+
+    test('ayni oynatmada 2 dk icinde ikinci uyari verilmez', () {
+      final d = StutterDetector();
+      var hits = 0;
+      for (var s = 0; s <= 100; s += 4) {
+        if (feed(d, s, s * 8) != null) hits++;
+      }
+      expect(hits, 1);
+      var later = 0;
+      for (var s = 104; s <= 200; s += 4) {
+        if (feed(d, s, s * 8) != null) later++;
+      }
+      expect(later, greaterThanOrEqualTo(1));
+    });
+
+    test('fps bilinmiyorsa 25 sayilir; anlamsiz fps yok sayilir', () {
+      final a = StutterDetector();
+      final b = StutterDetector();
+      StutterHit? ha, hb;
+      for (var s = 0; s <= 20; s += 4) {
+        ha = feed(a, s, s * 8, fps: null) ?? ha;
+        hb = feed(b, s, s * 8, fps: 9999) ?? hb;
+      }
+      expect(ha, isNotNull);
+      expect(hb, isNotNull);
+    });
+
+    test('yuksek fps yayinda ayni kayip orani daha dusuktur', () {
+      final d = StutterDetector();
+      StutterHit? hit;
+      // 50 fps x 20 sn = 1000 kare; 20 sn'de 120 kare = %12 < %15
+      for (var s = 0; s <= 20; s += 4) {
+        hit = feed(d, s, s * 6, fps: 50) ?? hit;
+      }
+      expect(hit, isNull);
+    });
+  });
+
+  group('stutterLine', () {
+    test('kasma yoksa bos', () {
+      expect(stutterLine(0, null), '');
+    });
+
+    test('kasma varsa sayi ve aciklama yazilir', () {
+      final t = stutterLine(2, '%23 (140 kare)');
+      expect(t, contains('Kasma: 2'));
+      expect(t, contains('%23 (140 kare)'));
+      expect(t, contains('ağ sağlıklı'));
+    });
+  });
 }

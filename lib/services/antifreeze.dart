@@ -182,6 +182,89 @@ class VideoFreezeDetector {
 }
 
 // ---------------------------------------------------------------------------
+// Kasma: konum ilerliyor ama kareler atlaniyor
+
+/// Kasma olcum penceresi. Pencerenin en az %75'i dolmadan karar verilmez.
+const Duration kStutterWindow = Duration(seconds: 20);
+
+/// Pencerede beklenen karenin bu orani ve en az [kStutterMinDrops] kare atlandiysa
+/// kasma sayilir.
+const double kStutterDropRatio = 0.15;
+const int kStutterMinDrops = 30;
+
+/// Ayni oynatmada kasma uyarisi bu sureden sik verilmez.
+const Duration kStutterCooldown = Duration(minutes: 2);
+
+/// [StutterDetector.add] sonucu: pencerede atlanan kare ve beklenen kareye orani.
+class StutterHit {
+  const StutterHit(this.drops, this.ratio);
+
+  final int drops;
+  final double ratio;
+
+  /// "%23 (140 kare)".
+  String get text => '%${(ratio * 100).round()} ($drops kare)';
+}
+
+/// Atlanan kare sayaci (mpv `frame-drop-count` + `decoder-frame-drop-count`)
+/// uzerinden kasmayi bulur. Yalnizca tamponda yeterli veri VARKEN sayar: veri
+/// yoksa sorun agdadir ve bekciye birakilir. Esikler bir cihazda OLCULMEDI.
+class StutterDetector {
+  StutterDetector({this.window = kStutterWindow});
+
+  final Duration window;
+
+  final List<(DateTime, int)> _s = [];
+  DateTime? _firedAt;
+
+  void reset() {
+    _s.clear();
+  }
+
+  /// Bir olcum ekler; kasma bulunduysa [StutterHit], yoksa null doner.
+  /// [drops]: sayacin toplami (okunamadiysa null). [fps]: yayinin kare hizi
+  /// (bilinmiyorsa 25 sayilir). [cacheHealthy]: tamponda yeterli veri var ve
+  /// mpv "onbellek icin duraklamis" degil.
+  StutterHit? add(
+    DateTime now, {
+    required int? drops,
+    required double? fps,
+    required bool cacheHealthy,
+  }) {
+    if (drops == null || !cacheHealthy) {
+      reset();
+      return null;
+    }
+    if (_s.isNotEmpty) {
+      final last = _s.last;
+      // Sayac azaldiysa yeni oynatma; uzun bosluk varsa (uyku, duraklatma) bastan.
+      if (drops < last.$2 || now.difference(last.$1) > kProbeGap) _s.clear();
+    }
+    _s.add((now, drops));
+    _s.removeWhere((e) => now.difference(e.$1) > window);
+    final first = _s.first;
+    final span = now.difference(first.$1);
+    if (span.inMilliseconds < window.inMilliseconds * 0.75) return null;
+    final f = (fps != null && fps.isFinite && fps >= 5 && fps <= 120) ? fps : 25.0;
+    final expected = f * span.inMilliseconds / 1000.0;
+    final dropped = drops - first.$2;
+    final ratio = expected <= 0 ? 0.0 : dropped / expected;
+    if (dropped < kStutterMinDrops || ratio < kStutterDropRatio) return null;
+    final fired = _firedAt;
+    if (fired != null && now.difference(fired) < kStutterCooldown) return null;
+    _firedAt = now;
+    _s.clear();
+    return StutterHit(dropped, ratio);
+  }
+}
+
+/// Istatistik satiri: kasma hic olmadiysa bos metin.
+String stutterLine(int count, String? last) => count <= 0
+    ? ''
+    : '\nKasma: $count${last == null ? '' : ' · son: kare kaybı $last, ağ sağlıklı'}'
+        '\n(Kare kaybı ağdan değil, bu cihazın görüntüyü çözmesinden olabilir)';
+
+// ---------------------------------------------------------------------------
 // Sonsuz yeniden baglanma dongusunu onleme
 
 /// Otomatik kurtarma tukenince gosterilen mesaj. Sebebi (ag, saglayici) bilmedigimiz

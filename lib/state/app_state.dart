@@ -31,6 +31,7 @@ import '../services/refresh_policy.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
 import '../services/sorting.dart';
+import '../services/stall_journal.dart';
 import '../services/storage.dart';
 import '../services/tmdb.dart';
 import '../services/update_install.dart';
@@ -251,6 +252,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Sayaclar uygulama acik oldugu surece tutulur (istatistik kutusunda gorunur).
   int stallCount = 0;
   int reconnectCount = 0;
+
+  /// Kasma (kare kaybi) algilayici ve sayaci; ayrintilar istatistik kutusunda.
+  final StutterDetector _stutter = StutterDetector();
+  int stutterCount = 0;
+  String? _stutterLast;
+  int _stutterTick = 0;
+  bool _stutterBusy = false;
+
+  /// Kalici takilma gecmisi (son 7 gun, en cok 200 olay). Adres icermez.
+  List<JournalEvent> _journal = [];
+  List<JournalEvent> get journal => List.unmodifiable(_journal);
+  JournalSummary get journalSummary => summarizeJournal(_journal, DateTime.now());
   Timer? _watchdog;
   StreamSubscription<Duration>? _posSub;
   Duration _lastPos = Duration.zero;
@@ -292,6 +305,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     settings = AppSettings.parse(_storage.settingsJson);
     section = settings.startSection;
     _tmdbKey = await _storage.readTmdbKey();
+    _journal = trimJournal(
+      decodeJournal(await _storage.readJournal()),
+      DateTime.now(),
+    );
     await _checkUpdateResult();
     WidgetsBinding.instance.addObserver(this);
     _adapt.setMaxLevel(
@@ -332,6 +349,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       // Duraklatmadan donunce bekleme suresi yeniden baslar.
       if (p) _lastAdvance = DateTime.now();
       _vfd.reset();
+      _stutter.reset();
       _bufferingSince = null;
       _cacheBase = null;
       if (p && playerError != null) {
@@ -345,6 +363,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (!done) return;
       if (current?.type == ContentType.live) {
         _logPlayerError('Yayın kesildi');
+        _note(JournalKind.dropped, 'sunucu bağlantıyı kapattı');
         _noteTrouble(DateTime.now());
         if (!_scheduleReconnect()) _giveUp();
         return;
@@ -834,6 +853,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _hiddenAt ??= DateTime.now();
       _vfd.reset();
+      _stutter.reset();
     } else if (state == AppLifecycleState.resumed) {
       final at = _hiddenAt;
       final was = _playingBeforeHide ?? false;
@@ -847,6 +867,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Uyku ya da arka plan suresi takilma sayilmasin.
     _lastAdvance = DateTime.now();
     _vfd.reset();
+    _stutter.reset();
     _bufferingSince = null;
     _cacheBase = null;
     final c = current;
@@ -964,6 +985,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
     if (t != null) {
       _vfd.reset();
+      _stutter.reset();
       _lastAdvance = DateTime.now();
       await player.seek(t);
     }
@@ -1051,6 +1073,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       sourceTypes: [for (final s in sources) s.type.name],
       settings: settings,
       errors: playerErrors,
+      journalSummary: journalSummary.total == 0
+          ? null
+          : '${journalSummary.line} · ${journalSummary.verdict}',
       skippedUnsafe: skippedUnsafe,
       includeDecoder: withDecoder,
       hwdecRequested: withDecoder ? await _getStr(kHwdecRawProp) : null,
@@ -1569,10 +1594,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   void setCategory(String c) => select(country, c);
 
+  Timer? _queryTimer;
+
+  /// Arama metni degisti. Yazarken her harfte tum listeyi suzmemek icin 250 ms
+  /// beklenir (art arda harfler tek suzmeye iner); metin silinince hemen suzulur.
   void setQuery(String q) {
     query = q;
-    _applyFilter();
-    notifyListeners();
+    _queryTimer?.cancel();
+    if (q.isEmpty) {
+      _applyFilter();
+      notifyListeners();
+      return;
+    }
+    _queryTimer = Timer(const Duration(milliseconds: 250), () {
+      _applyFilter();
+      notifyListeners();
+    });
   }
 
   void clearError() {
@@ -2090,6 +2127,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _playStartedAt = _lastAdvance;
     _advancedOnce = false;
     _vfd.reset();
+    _stutter.reset();
     _bufferingSince = null;
     _cacheBase = null;
     if (!alt && !auto && c.type != ContentType.series) _touchRecent(c);
@@ -2149,6 +2187,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> setSubtitleTrack(SubtitleTrack t) async {
     _tracksChosen = true;
     await player.setSubtitleTrack(t);
+  }
+
+  /// Takilma gecmisine bir olay yazar (adres/sifre temizlenir, kanal adi kisaltilir).
+  void _note(JournalKind kind, String detail) {
+    final name = scrubUrls(redactSecrets(current?.name ?? '-', maskers: _storage.allMaskers));
+    final text = scrubUrls(redactSecrets(detail, maskers: _storage.allMaskers));
+    final now = DateTime.now();
+    _journal = trimJournal([..._journal, JournalEvent(now, kind, name, text)], now);
+    unawaited(_storage.writeJournal(encodeJournal(_journal)));
+  }
+
+  /// Takilma gecmisini siler (Ayarlar → Sorun giderme).
+  Future<void> clearJournal() async {
+    _journal = [];
+    notifyListeners();
+    await _storage.writeJournal(encodeJournal(_journal));
   }
 
   void _logPlayerError(String err) {
@@ -2287,7 +2341,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         waits: bufferWaits,
         unstable: _gaveUpUnstable,
       ) +
-      guardDiagLine(probeState, _probeDiag);
+      guardDiagLine(probeState, _probeDiag) +
+      stutterLine(stutterCount, _stutterLast);
 
   /// Canli yayin bekcisi (2 sn'de bir). Hepsi otomatiktir:
   /// - konum ilerlemiyorsa: once SEBEBE bakar (tamponlama mi, ag mi, cozucu mu);
@@ -2297,6 +2352,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void _checkStall() {
     _tickAdaptive();
     final c = current;
+    if (c != null) _probeStutter(c);
     if (c == null || c.type != ContentType.live) return;
     if (_hiddenAt != null) return; // arka planda goruntu yuzeyi durur: alarm verme
     if (!settings.autoReconnect || reconnectWaiting || _handlingStall) return;
@@ -2350,6 +2406,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (since == null) {
         _bufferingSince = now.subtract(idle);
         bufferWaits++;
+        _note(JournalKind.buffering, '${idle.inSeconds} sn');
         _logPlayerError('Yayın yavaş (${idle.inSeconds} sn), tampon doluyor: bekleniyor');
       }
       _cacheBase = cacheNow;
@@ -2358,6 +2415,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _bufferingSince = null;
     stallCount++;
     _logPlayerError('Yayın takıldı (${idle.inSeconds} sn, ${kind.label})');
+    _note(
+      kind == StallKind.decoder ? JournalKind.decoder : JournalKind.network,
+      '${idle.inSeconds} sn',
+    );
     if (kind == StallKind.decoder) {
       await _noteDecoderFreeze(now);
     } else {
@@ -2387,6 +2448,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Otomatik kurtarma tukendi: durdur, "Tekrar dene" dugmesi gorunsun.
   void _giveUp() {
+    _note(JournalKind.gaveUp,
+        _gaveUpUnstable ? 'kısa sürede çok kez koptu' : 'otomatik kurtarma tükendi');
     reconnecting = false;
     reconnectWaiting = false;
     playerError = _gaveUpUnstable ? kUnstableMessage : 'Yayın takıldı';
@@ -2441,6 +2504,56 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }());
   }
 
+  /// Kasma izleme (canli ve film/dizi, 4 sn'de bir): konum ilerlerken atlanan
+  /// karelerin orani yuksek VE tamponda veri varsa sorun agda degil, bu cihazin
+  /// goruntuyu cozmesindedir. Yalnizca bildirir ve kaydeder; yayina ya da
+  /// cozucu secimine dokunmaz. Sinyal okunamazsa hicbir sey yapmaz.
+  void _probeStutter(Channel c) {
+    if (_stutterBusy || !_advancedOnce || _hiddenAt != null) return;
+    if (!player.state.playing || playerError != null || reconnectWaiting) return;
+    if (player.state.rate != 1.0) {
+      _stutter.reset();
+      return;
+    }
+    final now = DateTime.now();
+    if (now.difference(_playStartedAt) < const Duration(seconds: kStallOpenGrace)) {
+      return;
+    }
+    _stutterTick++;
+    if (_stutterTick.isOdd) return;
+    _stutterBusy = true;
+    unawaited(() async {
+      try {
+        final dr = int.tryParse(await _getRaw('frame-drop-count') ?? '');
+        final dd = int.tryParse(await _getRaw('decoder-frame-drop-count') ?? '');
+        final fps = double.tryParse(await _getRaw('container-fps') ?? '');
+        final cache = double.tryParse(await _getRaw('demuxer-cache-duration') ?? '');
+        final pfc = (await _getRaw('paused-for-cache')) == 'yes';
+        if (current?.key != c.key || !player.state.playing || _hiddenAt != null) {
+          return;
+        }
+        final drops = (dr == null && dd == null) ? null : (dr ?? 0) + (dd ?? 0);
+        final hit = _stutter.add(
+          DateTime.now(),
+          drops: drops,
+          fps: fps,
+          cacheHealthy: !pfc && cache != null && cache >= kDecoderCacheSecs,
+        );
+        if (hit != null) {
+          stutterCount++;
+          _stutterLast = hit.text;
+          _logPlayerError('Kasma: kare kaybı ${hit.text}, tampon sağlıklı');
+          _note(JournalKind.stutter, hit.text);
+          notifyListeners();
+        }
+      } catch (_) {
+        // Olcum hatasi hicbir sey tetiklemez.
+      } finally {
+        _stutterBusy = false;
+      }
+    }());
+  }
+
   /// Ham mpv degeri; okuma hatasinda `!HataTuru` metni doner (teshis icin).
   Future<String?> _getRaw(String key) async {
     try {
@@ -2457,9 +2570,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Yazilim). Kesinti butcesi (10 dk'da 4) ve ust uste baglanma siniri gecerlidir.
   Future<void> _onVideoFreeze(Channel c) async {
     _vfd.reset();
+    _stutter.reset();
     final now = DateTime.now();
     stallCount++;
     _logPlayerError('Görüntü dondu, ses sürüyor');
+    _note(JournalKind.freeze, 'ses sürüyor');
     await _noteDecoderFreeze(now);
     if (current?.key != c.key) return;
     if (_scheduleReconnect()) return;
@@ -2713,6 +2828,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _refreshTimer?.cancel();
+    _queryTimer?.cancel();
     _devSub?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();

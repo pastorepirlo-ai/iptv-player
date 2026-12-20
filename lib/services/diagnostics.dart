@@ -48,6 +48,7 @@ String buildDiagnosticReport({
   required List<PlayerErrorEntry> errors,
   int maxErrors = 20,
   int skippedUnsafe = 0,
+  String? journalSummary,
   String? hwdecRequested,
   String? hwdecActive,
   bool includeDecoder = false,
@@ -94,6 +95,10 @@ String buildDiagnosticReport({
   if (skippedUnsafe > 0) {
     b.writeln('Güvenlik: $skippedUnsafe yayın satırı izin verilmeyen adres türü '
         'nedeniyle atlandı');
+  }
+
+  if (journalSummary != null && journalSummary.isNotEmpty) {
+    b.writeln('Takılma geçmişi (24 sa): ${_short(scrubUrls(journalSummary), 300)}');
   }
 
   final recent = errors.reversed.take(maxErrors).toList();

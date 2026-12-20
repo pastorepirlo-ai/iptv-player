@@ -152,4 +152,32 @@ void main() {
       expect(r.contains('x' * 300), isFalse);
     });
   });
+
+  group('buildDiagnosticReport: takilma gecmisi', () {
+    String build({String? journal}) => buildDiagnosticReport(
+          version: '0.3.17',
+          build: 24,
+          platform: 'Android',
+          osVersion: 'Android 14',
+          sourceTypes: const ['xtream'],
+          settings: const AppSettings(),
+          errors: const [],
+          journalSummary: journal,
+        );
+
+    test('ozet varsa rapora yazilir', () {
+      final r = build(journal: 'ağ kesintisi 2 · Takılmalar ağ tarafında');
+      expect(r, contains('Takılma geçmişi (24 sa): ağ kesintisi 2'));
+    });
+
+    test('ozet yoksa satir yazilmaz', () {
+      expect(build(), isNot(contains('Takılma geçmişi')));
+      expect(build(journal: ''), isNot(contains('Takılma geçmişi')));
+    });
+
+    test('adres sizdirmaz', () {
+      final r = build(journal: 'hata http://sunucu.example/live/u/p/1.ts');
+      expect(r, isNot(contains('sunucu.example')));
+    });
+  });
 }

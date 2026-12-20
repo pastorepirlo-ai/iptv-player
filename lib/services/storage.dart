@@ -507,6 +507,31 @@ class Storage {
     }
   }
 
+  // --- Takilma gecmisi: kucuk bir JSON dosyasi (adres/sifre icermez).
+
+  Future<File> _journalFile() async {
+    final dir = await _dir();
+    return File('${dir.path}${Platform.pathSeparator}stall_journal.json');
+  }
+
+  Future<String?> readJournal() async {
+    try {
+      final f = await _journalFile();
+      if (!await f.exists() || await f.length() > 512 * 1024) return null;
+      return await f.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> writeJournal(String text) async {
+    try {
+      await (await _journalFile()).writeAsString(text);
+    } catch (_) {
+      // Yazilamazsa uygulama yine de calisir.
+    }
+  }
+
   // --- EPG onbellegi: acilista rehberi yeniden indirmemek icin diske yazilir.
 
   Future<File> _epgFile(String id) async {

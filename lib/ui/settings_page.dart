@@ -799,6 +799,11 @@ String _hms(DateTime t) {
   return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
 }
 
+String _dm(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.day)}.${two(t.month)}';
+}
+
 class _TroubleshootSection extends StatelessWidget {
   const _TroubleshootSection();
 
@@ -816,9 +821,39 @@ class _TroubleshootSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final errs = app.playerErrors.reversed.toList();
+    final sum = app.journalSummary;
+    final events = app.journal.reversed.take(30).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const Text('Takılma geçmişi (son 24 saat)', style: _heading),
+        const SizedBox(height: 8),
+        Text(sum.verdict),
+        if (sum.total > 0) Text(sum.line, style: _hint),
+        const SizedBox(height: 4),
+        const Text(
+          'Bu bir tahmindir: "ağ" denen bir olay cihaz kaynaklı da olabilir. '
+          'Kayıtta adres, kullanıcı adı ya da şifre yoktur; son 7 gün saklanır.',
+          style: _hint,
+        ),
+        for (final e in events)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(e.channel, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('${_dm(e.time)} ${_hms(e.time)} · ${e.kind.label}'
+                '${e.detail.isEmpty ? '' : ' · ${e.detail}'}'),
+          ),
+        if (events.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: app.clearJournal,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Geçmişi temizle'),
+            ),
+          ),
+        const SizedBox(height: 24),
         const Text('Son oynatma hataları', style: _heading),
         const SizedBox(height: 8),
         if (errs.isEmpty) const Text('Kayıtlı hata yok.'),

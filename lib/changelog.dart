@@ -8,6 +8,16 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.17', '2026-12-21', [
+    'Kasma (kare kaybı) algılama: yayın akarken kareler çok atlanıyor ve tamponda veri varsa, sorun ağda değil '
+        'bu cihazın görüntüyü çözmesindedir. Uygulama bunu istatistik kutusunda ("Kasma: ...") ve takılma '
+        'geçmişinde gösterir; yayına ve çözücü seçimine kendiliğinden dokunmaz. Canlı yayında, film ve dizide çalışır.',
+    'Takılma geçmişi: ağ kesintisi, yavaş tamponlama, çözücü takılması, görüntü donması ve kasma kalıcı olarak '
+        'kaydedilir (son 7 gün, adres ve şifre yok). Ayarlar → Sorun giderme sayfasında son 24 saatin özeti ve '
+        'tahmini yorum görünür ("ağ/sağlayıcı" mı "cihaz" mı); özet tanılama raporuna da yazılır.',
+    'Arama kutusunda her harfte tüm liste yeniden süzülmüyor: yazmayı bırakınca (250 ms) bir kez süzülür. '
+        'Büyük listelerde yazarken oluşan takılma azalır.',
+  ]),
   ChangelogEntry('0.3.16', '2026-12-20', [
     'Uygulama açılırken kanal listesi artık hiç kendiliğinden indirilmiyor: kayıtlı liste hemen açılır '
         '(yalnızca küçük film/dizi kategori adları alınır). Listeyi sen ⟳ düğmesiyle yenilersin; simgenin '

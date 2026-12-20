@@ -3,8 +3,8 @@
 /// Uygulamanin gorunen adi (pencere basligi, Android'de simge alti).
 const String kAppName = 'Dilmurod iptv';
 
-const String kAppVersion = '0.3.16';
-const int kAppBuild = 23;
+const String kAppVersion = '0.3.17';
+const int kAppBuild = 24;
 
 /// Iki surum metnini karsilastirir: a < b ise negatif, esitse 0, a > b ise pozitif.
 /// `v` oneki ve `+derleme` eki yok sayilir; eksik parcalar 0 kabul edilir
