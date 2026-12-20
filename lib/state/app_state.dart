@@ -29,6 +29,7 @@ import '../services/recents.dart';
 import '../services/refresh_policy.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
+import '../services/sorting.dart';
 import '../services/storage.dart';
 import '../services/tmdb.dart';
 import '../services/update_install.dart';
@@ -62,8 +63,6 @@ class CountryNode {
   final List<CountEntry> cats;
 }
 
-enum SortMode { server, name, rating, year }
-
 /// Goruntunun ekrana oturtulma bicimi.
 enum ScaleMode { fit, fill, stretch, r169, r43 }
 
@@ -93,10 +92,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String country = kAll;
   String category = kAll;
   String query = '';
-  SortMode sort = SortMode.server;
+  SortMode sort = SortMode.added;
+
+  /// Kullanici siralamayi elle sectiyse true. Favorilerin kendi (elle verilen)
+  /// sirasi, ancak o zaman siralamaya gore degistirilir.
+  bool _sortTouched = false;
   List<CountryNode> tree = [];
 
-  /// Canli TV'nin kategori listesi: saglayici sirasi ve tam adlariyla.
+  /// Canli TV'de, Xtream film ve dizide kenar cubugundaki kategori listesi:
+  /// saglayicinin kendi adlari ve sirasiyla (ulkeye gore gruplanmaz).
   List<LiveCat> liveCats = [];
   List<Channel> visible = [];
   int sectionCount = 0;
@@ -1121,14 +1125,41 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _isHiddenCat(c.type, c.country, c.group) ||
       (c.type == ContentType.live &&
           hiddenCats.isNotEmpty &&
-          hiddenCats.contains(hiddenCategoryKey(c.type, kCats, liveCatName(c))));
+          hiddenCats.contains(hiddenCategoryKey(c.type, kCats, liveCatName(c)))) ||
+      (c.type != ContentType.live &&
+          c.catName != null &&
+          hiddenCats.isNotEmpty &&
+          hiddenCats.contains(hiddenCategoryKey(c.type, kCats, c.catName!)));
+
+  /// Film/dizi kategorisi gizli mi: eski anahtar (ulke + grup) ya da saglayici
+  /// adiyla gizlenmis olabilir.
+  bool _isHiddenLazy(LazyCat c) =>
+      _isHiddenCat(c.type, c.country, c.group) ||
+      (hiddenCats.isNotEmpty &&
+          hiddenCats.contains(hiddenCategoryKey(c.type, kCats, c.title)));
 
   void _applyFilter() {
     final inSection =
         channels.where((c) => c.type == section && !_isHidden(c)).toList();
     sectionCount = inSection.length;
     tree = _buildTree(inSection);
-    liveCats = section == ContentType.live ? buildLiveCats(inSection) : <LiveCat>[];
+    if (section == ContentType.live) {
+      liveCats = buildLiveCats(inSection);
+    } else if (lazySection) {
+      final counts = <String, int>{};
+      for (final c in inSection) {
+        final k = liveCatKey(c);
+        counts[k] = (counts[k] ?? 0) + 1;
+      }
+      liveCats = buildLazyFlatCats(
+        _lazyCats[section] ?? const <LazyCat>[],
+        loaded: _loadedCats,
+        counts: counts,
+        hidden: _isHiddenLazy,
+      );
+    } else {
+      liveCats = <LiveCat>[];
+    }
 
     if (country != kAll &&
         country != kFav &&
@@ -1144,10 +1175,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       country = kAll;
       category = kAll;
     }
-    // Film/dizide "tumu" secilmez (yuz binlerce kayit); ilk kategoriyi ac.
-    if (lazySection && country == kAll && tree.isNotEmpty) {
-      country = tree.first.name;
-      category = tree.first.cats.isEmpty ? kAll : tree.first.cats.first.name;
+    // Film/dizide "tumu" secilmez (yuz binlerce kayit); saglayicinin ilk
+    // kategorisini ac.
+    if (lazySection && country == kAll && liveCats.isNotEmpty) {
+      country = kCats;
+      category = liveCats.first.key;
     }
     if (country != kFav &&
         country != kAll &&
@@ -1180,26 +1212,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       it = it.where((c) => c.name.toLowerCase().contains(q));
     }
     final list = it.toList();
-    // "Son izlenenler" ve "Devam edenler" en yeni basta kalir; siralama uygulanmaz.
-    if (section != ContentType.live && country != kRecent && country != kContinue) {
-      _sortList(list);
-    }
-    visible = list;
-  }
-
-  double _num(String? s) => double.tryParse((s ?? '').trim()) ?? 0;
-
-  void _sortList(List<Channel> list) {
-    switch (sort) {
-      case SortMode.server:
-        break;
-      case SortMode.name:
-        list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      case SortMode.rating:
-        list.sort((a, b) => _num(b.rating).compareTo(_num(a.rating)));
-      case SortMode.year:
-        list.sort((a, b) => _num(b.year).compareTo(_num(a.year)));
-    }
+    // "Son izlenenler" ve "Devam edenler" en yeni basta kalir; siralama
+    // uygulanmaz. Favoriler elle verdigin sirada kalir (siralamayi sen secmedikce).
+    final keepOrder = country == kRecent ||
+        country == kContinue ||
+        (country == kFav && !_sortTouched);
+    visible = section != ContentType.live && !keepOrder
+        ? sortChannels(list, sort)
+        : list;
   }
 
   /// Film/dizi kategorisi secilince icerigini sunucudan alir.
@@ -1213,11 +1233,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     final type = section;
     final targets = (_lazyCats[type] ?? const <LazyCat>[])
-        .where((c) =>
-            c.country == country && (category == kAll || c.group == category))
+        .where((c) => country == kCats
+            ? c.flatKey == category
+            : c.country == country && (category == kAll || c.group == category))
         .where((c) =>
             !_loadedCats.contains(c.key) && !_loadingCats.contains(c.key))
-        .where((c) => !_isHiddenCat(c.type, c.country, c.group))
+        .where((c) => !_isHiddenLazy(c))
         .toList();
     if (targets.isEmpty) return;
 
@@ -1295,6 +1316,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   void setSort(SortMode m) {
     sort = m;
+    _sortTouched = true;
     _applyFilter();
     notifyListeners();
   }
@@ -1646,6 +1668,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return e == null || !worthTracking(e.posMs, e.durMs) ? null : e.fraction;
   }
 
+  /// Afiste "DEVAM EDIYOR" rozeti icin: yarim kalmis kaydi var mi.
+  bool isInProgress(Channel c) => hasUnfinished(c, _progress.values);
+
   Future<void> clearContinue() async {
     _progress = {
       for (final e in _progress.entries)
@@ -1674,11 +1699,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return _saveHidden();
   }
 
-  /// Canli TV'de saglayici kategorisini [name] adiyla gizler.
-  Future<void> hideLiveCategory(String name) {
+  /// Secili bolumde saglayici kategorisini [name] adiyla gizler (canli TV,
+  /// Xtream film ve dizi).
+  Future<void> hideProviderCategory(String name) {
     hiddenCats = {
       ...hiddenCats,
-      hiddenCategoryKey(ContentType.live, kCats, name),
+      hiddenCategoryKey(section, kCats, name),
     };
     return _saveHidden();
   }

@@ -1,0 +1,177 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:iptv_player/models.dart';
+import 'package:iptv_player/services/country.dart';
+import 'package:iptv_player/services/library_prefs.dart';
+import 'package:iptv_player/services/live_cats.dart';
+import 'package:iptv_player/services/xtream_api.dart';
+
+LazyCat _lc(String id, int order, {String name = '', String group = 'g'}) =>
+    LazyCat(
+      id: id,
+      type: ContentType.movie,
+      country: 'Türkiye',
+      group: group,
+      name: name,
+      order: order,
+    );
+
+http.Response _json(Object body) => http.Response(jsonEncode(body), 200,
+    headers: {'content-type': 'application/json; charset=utf-8'});
+
+void main() {
+  group('buildLazyFlatCats', () {
+    test('saglayici sirasi ve tam adlar, ulkeye bolunmez', () {
+      final cats = [
+        _lc('9', 2, name: 'TR/Film ⚡ Komedi'),
+        _lc('3', 0, name: 'Günlük ⚡ Pazartesi'),
+        _lc('5', 1, name: 'TR/Film ⚡ Aksiyon'),
+      ];
+      final out = buildLazyFlatCats(cats,
+          loaded: {}, counts: {}, hidden: (_) => false);
+      expect([for (final e in out) e.name],
+          ['Günlük ⚡ Pazartesi', 'TR/Film ⚡ Aksiyon', 'TR/Film ⚡ Komedi']);
+      expect([for (final e in out) e.key], ['id:3', 'id:5', 'id:9']);
+    });
+
+    test('sayi yalniz yuklenen kategoride bilinir, yuklenen bos kategori 0', () {
+      final a = _lc('1', 0, name: 'A');
+      final b = _lc('2', 1, name: 'B');
+      final c = _lc('3', 2, name: 'C');
+      final out = buildLazyFlatCats([a, b, c],
+          loaded: {a.key, b.key}, counts: {'id:1': 40}, hidden: (_) => false);
+      expect([for (final e in out) e.count], [40, 0, null]);
+    });
+
+    test('gizli kategori listede olmaz', () {
+      final a = _lc('1', 0, name: 'A');
+      final b = _lc('2', 1, name: 'B');
+      final out = buildLazyFlatCats([a, b],
+          loaded: {}, counts: {}, hidden: (c) => c.id == '1');
+      expect([for (final e in out) e.name], ['B']);
+    });
+
+    test('ad bossa gruba duser', () {
+      final out = buildLazyFlatCats([_lc('1', 0, group: 'Netflix')],
+          loaded: {}, counts: {}, hidden: (_) => false);
+      expect(out.single.name, 'Netflix');
+    });
+
+    test('LazyCat.flatKey, o kategoriden gelen icerigin anahtariyla ayni', () {
+      final lc = _lc('42', 0, name: 'X');
+      final ch = Channel(
+        name: 'f',
+        url: 'u',
+        group: 'g',
+        type: ContentType.movie,
+        catId: lc.id,
+      );
+      expect(liveCatKey(ch), lc.flatKey);
+    });
+  });
+
+  group('Xtream film ve dizi kategorileri', () {
+    final api = XtreamApi(server: 'demo.example', username: 'demo', password: 'demo');
+
+    test('kategori adi ve saglayici sirasi korunur', () async {
+      final cats = await http.runWithClient(
+        () => api.movieCategories(GeoClassifier()),
+        () => MockClient((r) async => _json([
+              {'category_id': '30', 'category_name': ' Günlük ⚡ Pazartesi '},
+              {'category_id': '4', 'category_name': 'TR/Film ⚡ Short Filmler'},
+              {'category_id': '17', 'category_name': 'TR/Film ⚡ 4K HDR Filmler'},
+            ])),
+      );
+      expect([for (final c in cats) c.id], ['30', '4', '17']);
+      expect([for (final c in cats) c.order], [0, 1, 2]);
+      expect(cats[0].name, 'Günlük ⚡ Pazartesi');
+      expect(cats[0].title, 'Günlük ⚡ Pazartesi');
+    });
+
+    test('film: kategori kimligi, adi, sirasi ve eklenme zamani islenir', () async {
+      final cat = _lc('5', 7, name: 'TR/Film ⚡ Aksiyon');
+      final movies = await http.runWithClient(
+        () => api.moviesIn(cat),
+        () => MockClient((r) async => _json([
+              {'stream_id': 1, 'name': 'A', 'added': '1700000000'},
+              {'stream_id': 2, 'name': 'B', 'added': 'x'},
+              {'stream_id': 3, 'name': 'C'},
+            ])),
+      );
+      expect(movies[0].catId, '5');
+      expect(movies[0].catName, 'TR/Film ⚡ Aksiyon');
+      expect(movies[0].catOrder, 7);
+      expect(movies[0].added, 1700000000);
+      expect(movies[1].added, isNull);
+      expect(movies[2].added, isNull);
+      expect(liveCatKey(movies[0]), cat.flatKey);
+    });
+
+    test('dizi: eklenme zamani last_modified alanindan gelir', () async {
+      final cat = LazyCat(
+        id: '8',
+        type: ContentType.series,
+        country: 'Türkiye',
+        group: 'g',
+        name: 'TR/Dizi ⚡ Netflix',
+        order: 1,
+      );
+      final list = await http.runWithClient(
+        () => api.seriesIn(cat),
+        () => MockClient((r) async => _json([
+              {'series_id': 11, 'name': 'S1', 'last_modified': '1710000000'},
+              {'series_id': 12, 'name': 'S2'},
+            ])),
+      );
+      expect(list[0].added, 1710000000);
+      expect(list[1].added, isNull);
+      expect(list[0].catName, 'TR/Dizi ⚡ Netflix');
+    });
+
+    test('Channel JSON gidis donus: added korunur, eski kayitta null', () {
+      const c = Channel(name: 'n', url: 'u', group: 'g', added: 123);
+      expect(Channel.fromJson(c.toJson()).added, 123);
+      final old = Map<String, dynamic>.from(c.toJson())..remove('ad');
+      expect(Channel.fromJson(old).added, isNull);
+    });
+  });
+
+  group('hasUnfinished (DEVAM EDIYOR rozeti)', () {
+    ProgressEntry e(Channel c, {int pos = 60000, int dur = 600000}) =>
+        ProgressEntry(channel: c, posMs: pos, durMs: dur, savedAtMs: 1);
+
+    const movie = Channel(
+        name: 'Matrix', url: 'http://x/m.mkv', group: 'g', type: ContentType.movie);
+    const series = Channel(
+        name: 'Dizi A', url: '', seriesId: '5', group: 'g', type: ContentType.series);
+    const ep = Channel(
+        name: 'Dizi A  S01E02',
+        url: 'http://x/e.mkv',
+        group: 'g',
+        type: ContentType.series);
+
+    test('film: kayit varsa true, yoksa false', () {
+      expect(hasUnfinished(movie, [e(movie)]), isTrue);
+      expect(hasUnfinished(movie, const []), isFalse);
+    });
+
+    test('dizi: herhangi bir bolumun kaydi yeter', () {
+      expect(hasUnfinished(series, [e(ep)]), isTrue);
+    });
+
+    test('baska dizinin bolumu sayilmaz', () {
+      const other = Channel(
+          name: 'Dizi AB  S01E01', url: 'u2', group: 'g', type: ContentType.series);
+      // "Dizi A  S" oneki "Dizi AB  S01E01" ile eslesmemeli.
+      expect(hasUnfinished(series, [e(other)]), isFalse);
+    });
+
+    test('cok az ya da bitmis izleme sayilmaz', () {
+      expect(hasUnfinished(movie, [e(movie, pos: 5000)]), isFalse);
+      expect(hasUnfinished(movie, [e(movie, pos: 590000)]), isFalse);
+    });
+  });
+}

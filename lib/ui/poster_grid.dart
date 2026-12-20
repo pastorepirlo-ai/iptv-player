@@ -66,6 +66,8 @@ class _PosterCard extends StatelessWidget {
     final isMovie = item.type == ContentType.movie;
     final watched = context
         .select<AppState, bool>((a) => isMovie && a.isWatched(item));
+    final inProgress =
+        context.select<AppState, bool>((a) => a.isInProgress(item));
     final rating = double.tryParse((item.rating ?? '').trim()) ?? 0;
     final sub = [item.year, item.country]
         .where((s) => s != null && s.isNotEmpty && s != 'Diğer')
@@ -113,7 +115,25 @@ class _PosterCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (watched)
+                  if (inProgress)
+                    Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'DEVAM EDİYOR',
+                          style: TextStyle(
+                              fontSize: 9.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    )
+                  else if (watched)
                     const Positioned(
                       left: 6,
                       bottom: 6,

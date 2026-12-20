@@ -8,6 +8,17 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.12', '2026-12-20', [
+    'Film ve dizi kategorileri artık sağlayıcının kendi adları ve kendi sırasıyla düz liste olarak görünür '
+        '(örnek: "TR/Film ⚡ Aksiyon Filmleri"); ülkeye göre bölünmez. Kategori sayısı kenar çubuğunun '
+        'başlığında yazar. Bir kategorinin içerik sayısı, kategori açılınca görünür.',
+    'Sıralama menüsü: A-Z, Z-A, Son eklenenler (varsayılan), En yüksek puan, En düşük puan. Seçili sıralama '
+        'düğmede yazar. Favoriler, sıralamayı sen seçmedikçe verdiğin sırada kalır.',
+    'Yarım bıraktığın film ve dizilerin afişinde "DEVAM EDİYOR" rozeti çıkar.',
+    'Film ve dizi adları olduğu gibi gösterilir (TR, TR-SUB gibi etiketler silinmez).',
+    'Kategoriyi gizlemek için kenar çubuğunda üzerine uzun bas (Windows\'ta sağ tık); geri getirmek için '
+        'Ayarlar → Genel → Gizli kategoriler.',
+  ]),
   ChangelogEntry('0.3.11', '2026-12-20', [
     'Tam ekranda izlerken (canlı TV, film, dizi) sol üstte Geri oku çıkar. Canlı TV\'de tam ekrandan çıkar; '
         'film ve dizide tam ekrandan çıkıp izleme sayfasından geri döner.',

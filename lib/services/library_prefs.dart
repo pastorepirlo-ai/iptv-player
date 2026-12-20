@@ -93,6 +93,25 @@ Map<String, ProgressEntry> applyProgress(
   return next;
 }
 
+/// Afiste "DEVAM EDIYOR" rozeti: [c] film ya da dizisinin yarim kalmis bir
+/// kaydi var mi. Dizide herhangi bir bolumun kaydi yeter; bolum kayitlarinin
+/// adi "<dizi adi>  S01E02" bicimindedir (bkz. AppState.playEpisodes).
+bool hasUnfinished(Channel c, Iterable<ProgressEntry> entries) {
+  final prefix = '${c.name}  S';
+  for (final e in entries) {
+    if (!worthTracking(e.posMs, e.durMs)) continue;
+    final pc = e.channel;
+    if (c.type == ContentType.movie) {
+      if (pc.key == c.key) return true;
+    } else if (c.type == ContentType.series) {
+      if (pc.type == ContentType.series && pc.name.startsWith(prefix)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Gizli kategori anahtari: tur, ulke ve grup.
 String hiddenCategoryKey(ContentType t, String country, String group) =>
     '${t.name}|$country|$group';

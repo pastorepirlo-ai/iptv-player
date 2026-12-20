@@ -13,6 +13,8 @@ class LazyCat {
     required this.type,
     required this.country,
     required this.group,
+    this.name = '',
+    this.order = 0,
   });
 
   final String id;
@@ -20,7 +22,21 @@ class LazyCat {
   final String country;
   final String group;
 
+  /// Saglayicinin yazdigi tam kategori adi, ornek: "TR/Film ⚡ Aksiyon Filmleri".
+  /// Bos ise [group] gosterilir.
+  final String name;
+
+  /// Saglayici listesindeki sirasi (0'dan baslar).
+  final int order;
+
   String get key => '${type.name}:$id';
+
+  /// Kenar cubugunda gorunen ad.
+  String get title => name.trim().isNotEmpty ? name.trim() : group;
+
+  /// Kategori secimi icin anahtar; bu kategoriden gelen icerigin
+  /// [Channel.catId] alani ile ayni bicimdedir (bkz. liveCatKey).
+  String get flatKey => 'id:$id';
 }
 
 class PlaylistSource {
@@ -134,6 +150,7 @@ class Channel {
     this.catId,
     this.catName,
     this.catOrder,
+    this.added,
   });
 
   final String name;
@@ -162,6 +179,10 @@ class Channel {
   final String? catName;
   final int? catOrder;
 
+  /// Saglayicinin listeye ekleme zamani (Unix saniyesi); "Son eklenenler"
+  /// siralamasi icin. Bilinmiyorsa null.
+  final int? added;
+
   /// Favoriler icin kararli anahtar.
   String get key {
     if (url.isNotEmpty) return url;
@@ -187,6 +208,7 @@ class Channel {
         if (catId != null) 'ci': catId,
         if (catName != null) 'cn': catName,
         if (catOrder != null) 'co': catOrder,
+        if (added != null) 'ad': added,
         if (episodes != null) 'ep': episodes!.map((e) => e.toJson()).toList(),
       };
 
@@ -208,6 +230,7 @@ class Channel {
         catId: j['ci'] as String?,
         catName: j['cn'] as String?,
         catOrder: (j['co'] as num?)?.toInt(),
+        added: (j['ad'] as num?)?.toInt(),
         episodes: (j['ep'] as List?)
             ?.map((e) => Episode.fromJson(e as Map<String, dynamic>))
             .toList(),

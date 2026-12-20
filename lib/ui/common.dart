@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../services/sorting.dart';
 import '../services/url_guard.dart';
 import '../state/app_state.dart';
 import 'category_sidebar.dart';
@@ -251,25 +252,29 @@ void showCategorySheet(BuildContext context) {
 class SortButton extends StatelessWidget {
   const SortButton({super.key});
 
-  static const _labels = {
-    SortMode.server: 'Sunucu sırası',
-    SortMode.name: 'A – Z',
-    SortMode.rating: 'Puan',
-    SortMode.year: 'Yıl',
-  };
-
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     return PopupMenuButton<SortMode>(
       tooltip: 'Sırala',
-      icon: const Icon(Icons.sort),
       initialValue: app.sort,
       onSelected: app.setSort,
       itemBuilder: (context) => [
-        for (final e in _labels.entries)
-          PopupMenuItem(value: e.key, child: Text(e.value)),
+        for (final m in kSortMenu)
+          PopupMenuItem(value: m, child: Text(sortLabel(m))),
       ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.sort, size: 20),
+            const SizedBox(width: 6),
+            Text(sortLabel(app.sort), style: const TextStyle(fontSize: 13)),
+            const Icon(Icons.arrow_drop_down, size: 20),
+          ],
+        ),
+      ),
     );
   }
 }

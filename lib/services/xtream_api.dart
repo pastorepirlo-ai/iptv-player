@@ -138,6 +138,12 @@ class XtreamApi {
     return cats;
   }
 
+  /// Unix saniyesi olarak gelen sayi ("1700000000" ya da sayi); yoksa null.
+  int? _epoch(Object? v) {
+    final n = int.tryParse((v ?? '').toString().trim());
+    return n == null || n <= 0 ? null : n;
+  }
+
   String? _clean(Object? v) {
     final s = (v ?? '').toString().trim();
     return s.isEmpty ? null : s;
@@ -200,12 +206,15 @@ class XtreamApi {
         if (c is! Map) continue;
         final id = c['category_id']?.toString();
         if (id == null || id.isEmpty) continue;
-        final tag = geo.classify((c['category_name'] ?? '').toString(), '');
+        final raw = (c['category_name'] ?? '').toString().trim();
+        final tag = geo.classify(raw, '');
         out.add(LazyCat(
           id: id,
           type: type,
           country: tag.country,
           group: tag.group,
+          name: raw,
+          order: out.length,
         ));
       }
     }
@@ -239,6 +248,10 @@ class XtreamApi {
         logo: _img(s['stream_icon']),
         rating: _clean(s['rating']),
         year: _yearOf(s, name),
+        catId: cat.id,
+        catName: cat.title,
+        catOrder: cat.order,
+        added: _epoch(s['added']),
       ));
     }
     return out;
@@ -266,6 +279,10 @@ class XtreamApi {
         plot: _clean(s['plot']),
         rating: _clean(s['rating']),
         year: _yearOf(s, name),
+        catId: cat.id,
+        catName: cat.title,
+        catOrder: cat.order,
+        added: _epoch(s['last_modified']) ?? _epoch(s['added']),
       ));
     }
     return out;

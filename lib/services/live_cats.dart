@@ -14,7 +14,9 @@ class LiveCat {
 
   /// Saglayicinin yazdigi tam ad, ornek: "TR ⚡ Ulusal [ QHD ]".
   final String name;
-  final int count;
+
+  /// Kanal/icerik sayisi; film ve dizide kategori henuz yuklenmediyse null.
+  final int? count;
 }
 
 /// [c] kanalinin kategori anahtari. Eski onbellekte saglayici kategorisi yoksa
@@ -64,6 +66,28 @@ List<LiveCat> buildLiveCats(Iterable<Channel> live) {
       return o != 0 ? o : a.first.compareTo(b.first);
     });
   return [for (final a in list) LiveCat(a.key, a.name, a.count)];
+}
+
+/// Film ve dizide (kategori kategori yuklenen Xtream) kenar cubugu listesi:
+/// saglayicinin TUM kategorileri, kendi adlari ve sirasiyla. [loaded]: icerigi
+/// yuklenmis kategori anahtarlari ([LazyCat.key]); sayi yalnizca onlar icin
+/// bilinir ([counts]: [LazyCat.flatKey] -> adet). [hidden] gizlenenleri eler.
+List<LiveCat> buildLazyFlatCats(
+  Iterable<LazyCat> cats, {
+  required Set<String> loaded,
+  required Map<String, int> counts,
+  required bool Function(LazyCat) hidden,
+}) {
+  final list = cats.where((c) => !hidden(c)).toList()
+    ..sort((a, b) => a.order.compareTo(b.order));
+  return [
+    for (final c in list)
+      LiveCat(
+        c.flatKey,
+        c.title,
+        loaded.contains(c.key) ? (counts[c.flatKey] ?? 0) : null,
+      ),
+  ];
 }
 
 class _Acc {

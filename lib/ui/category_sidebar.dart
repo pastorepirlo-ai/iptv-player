@@ -126,7 +126,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
             ),
     );
 
-  Future<void> _confirmHideLive(
+  Future<void> _confirmHideProvider(
     BuildContext context,
     AppState app,
     LiveCat cat,
@@ -151,7 +151,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
         ],
       ),
     );
-    if (ok == true) await app.hideLiveCategory(cat.name);
+    if (ok == true) await app.hideProviderCategory(cat.name);
   }
 
   Widget _searchField() => Padding(
@@ -172,9 +172,28 @@ class _CategorySidebarState extends State<CategorySidebar> {
         ),
       );
 
-  /// Canli TV: saglayicinin kategorileri, kendi sirasi ve tam adlariyla tek
-  /// duz liste (ulkeye gore yeniden gruplanmaz).
-  Widget _buildLive(BuildContext context, AppState app) {
+  Widget _continueRow(BuildContext context, AppState app) => _row(
+        context: context,
+        icon: Icons.play_circle_outline,
+        label: 'Devam edenler',
+        count: app.continueCount,
+        selected: app.country == kContinue,
+        onTap: () => _pick(app, kContinue),
+        trailingAction: app.continueCount == 0
+            ? null
+            : IconButton(
+                tooltip: 'Listeyi temizle',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: app.clearContinue,
+              ),
+      );
+
+  /// Canli TV, Xtream film ve dizi: saglayicinin kategorileri, kendi sirasi ve
+  /// tam adlariyla tek duz liste (ulkeye gore yeniden gruplanmaz).
+  Widget _buildFlat(BuildContext context, AppState app) {
+    final live = app.section == ContentType.live;
     final q = _q.trim().toLowerCase();
     final cats = [
       for (final e in app.liveCats)
@@ -182,6 +201,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
     ];
     final fixed = <Widget>[
       _favoritesRow(context, app),
+      if (!live) _continueRow(context, app),
       _recentRow(context, app),
       const Divider(height: 16),
       Padding(
@@ -201,14 +221,16 @@ class _CategorySidebarState extends State<CategorySidebar> {
           ],
         ),
       ),
-      _row(
-        context: context,
-        icon: Icons.apps,
-        label: 'Tüm kanallar',
-        count: app.sectionCount,
-        selected: app.country == kAll,
-        onTap: () => _pick(app, kAll),
-      ),
+      // Film ve dizide "tumu" yok: yuz binlerce kayit tek seferde yuklenmez.
+      if (live)
+        _row(
+          context: context,
+          icon: Icons.apps,
+          label: 'Tüm kanallar',
+          count: app.sectionCount,
+          selected: app.country == kAll,
+          onTap: () => _pick(app, kAll),
+        ),
     ];
     final empty = cats.isEmpty;
     return Column(
@@ -236,7 +258,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
                 count: e.count,
                 selected: app.country == kCats && app.category == e.key,
                 onTap: () => _pick(app, kCats, e.key),
-                onMenu: () => _confirmHideLive(context, app, e),
+                onMenu: () => _confirmHideProvider(context, app, e),
               );
             },
           ),
@@ -248,7 +270,9 @@ class _CategorySidebarState extends State<CategorySidebar> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    if (app.section == ContentType.live) return _buildLive(context, app);
+    if (app.section == ContentType.live || app.lazySection) {
+      return _buildFlat(context, app);
+    }
     final q = _q.trim().toLowerCase();
 
     final nodes = <Widget>[];
@@ -366,24 +390,7 @@ class _CategorySidebarState extends State<CategorySidebar> {
                   onTap: () => _pick(app, kAll),
                 ),
               _favoritesRow(context, app),
-              if (app.section != ContentType.live)
-                _row(
-                  context: context,
-                  icon: Icons.play_circle_outline,
-                  label: 'Devam edenler',
-                  count: app.continueCount,
-                  selected: app.country == kContinue,
-                  onTap: () => _pick(app, kContinue),
-                  trailingAction: app.continueCount == 0
-                      ? null
-                      : IconButton(
-                          tooltip: 'Listeyi temizle',
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 18,
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: app.clearContinue,
-                        ),
-                ),
+              _continueRow(context, app),
               _recentRow(context, app),
               const Divider(height: 16),
               if (nodes.isEmpty)
