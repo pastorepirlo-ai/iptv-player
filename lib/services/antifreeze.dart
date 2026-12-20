@@ -8,7 +8,6 @@
 /// yalnizca uygulamanin KENDI hatasi (cozucu, tampon, yeniden baglanma) ele alinir.
 library;
 
-import 'dart:convert';
 import 'dart:math' as math;
 
 // ---------------------------------------------------------------------------
@@ -61,109 +60,58 @@ StallKind judgeStall({
 }
 
 // ---------------------------------------------------------------------------
-// Goruntu donarken ses suruyor mu? (mpv `demuxer-cache-state`, akis basina)
+// Goruntu donarken ses suruyor mu?
+//
+// Kullanilan mpv sinyalleri (mpv 0.35 kaynak kodundan okundu; cihazda dogrulama
+// icin istatistik kutusundaki "goruntu izleme" satirina bakilir):
+// - `time-pos`: goruntu varken SON GOSTERILEN KAREnin zamani (video_pts). Cozucu
+//   ya da goruntu yuzeyi donarsa durur.
+// - `audio-pts`: sesin gercek calma konumu; goruntuden bagimsiz ilerler.
+// Ikisi birlikte "ses suruyor, goruntu donuk" durumunu gosterir. `demuxer-cache-
+// state` icindeki akis basina bilgi (`ts-per-stream`) mpv'ye cok sonra eklendi;
+// Windows'ta 0.3.7 teshisi bu libmpv'de olmadigini gosterdi. Bu yuzden donmanin
+// sebebi (cozucu mu, saglayici mi) ayirt EDILEMEZ; tek guvenli adim yeniden acmaktir.
 
-/// Bir akisin demuxer durumu: [reader] cozucunun okudugu son paketin zamani
-/// (`reader-pts`), [end] tamponlanmis son zaman (`cache-end`).
-class TrackProgress {
-  const TrackProgress({required this.reader, this.end});
-
-  final double reader;
-  final double? end;
-}
-
+/// Bir olcum: [video] son gosterilen karenin zamani, [audio] sesin konumu (sn).
+/// Okunamayan deger null'dir.
 class StreamProgress {
   const StreamProgress({this.video, this.audio});
 
-  final TrackProgress? video;
-  final TrackProgress? audio;
+  final double? video;
+  final double? audio;
 }
 
-double? _num(Object? x) => x is num ? x.toDouble() : null;
-
-/// Akis kayitlarindan ([type]: video/audio, [reader]: `reader-pts`, [end]:
-/// `cache-end`) ilerleme ozeti kurar. Ilk video ve ilk ses kaydi gecerlidir;
-/// ikisi de yoksa null.
-StreamProgress? progressFromEntries(
-  Iterable<({String type, double? reader, double? end})> entries,
-) {
-  TrackProgress? v;
-  TrackProgress? a;
-  for (final e in entries) {
-    final r = e.reader;
-    if (r == null) continue;
-    final t = TrackProgress(reader: r, end: e.end);
-    if (e.type == 'video') {
-      v ??= t;
-    } else if (e.type == 'audio') {
-      a ??= t;
-    }
-  }
-  if (v == null && a == null) return null;
-  return StreamProgress(video: v, audio: a);
+double? _secs(String? raw) {
+  final n = double.tryParse(raw?.trim() ?? '');
+  return (n != null && n.isFinite) ? n : null;
 }
 
-/// mpv `demuxer-cache-state` degerini (JSON metni) okur. Okunamazsa ya da
-/// beklenen alanlar yoksa null: bu durumda hicbir sey tetiklenmez.
-StreamProgress? parseStreamProgress(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return null;
-  Object? j;
-  try {
-    j = jsonDecode(raw);
-  } catch (_) {
-    return null;
-  }
-  if (j is! Map) return null;
-  final list = j['ts-per-stream'];
-  if (list is! List) return null;
-  return progressFromEntries([
-    for (final e in list)
-      if (e is Map)
-        (
-          type: e['type'] is String ? e['type'] as String : '',
-          reader: _num(e['reader-pts']),
-          end: _num(e['cache-end']),
-        ),
-  ]);
-}
+/// mpv `time-pos` ve `audio-pts` metinlerini sayiya cevirir. Okunamayan ya da
+/// beklenmeyen metin null olur: bu durumda hicbir sey tetiklenmez.
+StreamProgress parsePositions(String? timePos, String? audioPts) =>
+    StreamProgress(video: _secs(timePos), audio: _secs(audioPts));
 
-/// Okuma basarisizsa istatistik kutusunda gosterilecek kisa teshis (en cok ~90
-/// karakter). Yalnizca anahtar adlari ve sayilar icerir; adres/parola icermez.
-/// Basa `!` konmus metin okuma hatasidir (ornegin `!StateError`).
-String describeProbe(String? raw) {
+/// Okuma basarisizsa istatistik kutusunda gosterilecek kisa teshis. Yalnizca
+/// ozellik adlari ve kisaltilmis deger icerir; adres/parola icermez. Basa `!`
+/// konmus metin okuma hatasidir (ornegin `!StateError`).
+String describeProbe(String? timePos, String? audioPts) {
   String cut(String t) {
     final one = t.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return one.length > 90 ? '${one.substring(0, 90)}…' : one;
+    return one.length > 30 ? '${one.substring(0, 30)}…' : one;
   }
 
-  if (raw == null) return 'okunamadı';
-  if (raw.startsWith('!')) return 'okuma hatası ${cut(raw.substring(1))}';
-  if (raw.trim().isEmpty) return 'boş değer';
-  Object? j;
-  try {
-    j = jsonDecode(raw);
-  } catch (_) {
-    return 'JSON değil: ${cut(raw)}';
+  String one(String name, String? raw) {
+    if (raw == null) return '$name okunamadı';
+    if (raw.startsWith('!')) return '$name okuma hatası ${cut(raw.substring(1))}';
+    if (raw.trim().isEmpty) return '$name boş değer';
+    if (_secs(raw) == null) return '$name sayı değil: ${cut(raw)}';
+    return '';
   }
-  if (j is! Map) return 'JSON ama harita değil: ${cut(raw)}';
-  final list = j['ts-per-stream'];
-  if (list == null) return 'ts-per-stream yok, anahtarlar: ${cut(j.keys.join(','))}';
-  if (list is! List) return 'ts-per-stream liste değil';
-  if (list.isEmpty) return 'ts-per-stream boş';
-  final first = list.first;
-  final keys = first is Map ? cut(first.keys.join(',')) : 'harita değil';
-  final p = parseStreamProgress(raw);
-  if (p == null) return 'akış kaydı eksik, alanlar: $keys';
-  return 'video=${p.video != null ? 'var' : 'yok'}, ses=${p.audio != null ? 'var' : 'yok'}';
+
+  final parts = [one('time-pos', timePos), one('audio-pts', audioPts)]
+      .where((t) => t.isNotEmpty);
+  return parts.isEmpty ? 'okunuyor' : parts.join(' · ');
 }
-
-/// Goruntu donmasi turu:
-/// - [decoder]: goruntu paketleri tamponda bekliyor ama cozucu/goruntu ilerlemiyor
-///   (uygulama/cihaz tarafi).
-/// - [providerVideo]: goruntu paketi hic gelmiyor, ses geliyor (saglayici tarafi;
-///   uygulama duzeltemez, en cok bir kez yeniden baglanilir).
-/// - [unknown]: tamponun durumu okunamadi.
-enum VideoFreeze { decoder, providerVideo, unknown }
 
 /// Goruntu bu sure ilerlemezken ses ilerliyorsa goruntu donmus sayilir.
 const Duration kVideoFreezeAfter = Duration(seconds: 8);
@@ -177,9 +125,6 @@ const double kVideoMoveEps = 0.05;
 
 /// Ard arda iki olcum arasi bundan uzunsa (uygulama uyudu) olcum bastan baslar.
 const Duration kProbeGap = Duration(seconds: 20);
-
-/// Tamponda cozucuyu bekleyen en az veri (saniye); altindaysa paket gelmiyordur.
-const double kVideoAheadMin = 0.75;
 
 class VideoFreezeDetector {
   VideoFreezeDetector({this.freezeAfter = kVideoFreezeAfter});
@@ -201,43 +146,38 @@ class VideoFreezeDetector {
     _seen = 0;
   }
 
-  /// Bir olcum ekler; goruntu donmussa turunu doner. Ses de durduysa genel bir
-  /// takilmadir, burada degil konum bekcisinde ele alinir (null doner).
-  VideoFreeze? add(DateTime now, StreamProgress? p) {
+  /// Bir olcum ekler; goruntu donmus, ses suruyorsa true doner. Ses de
+  /// durduysa genel bir takilmadir, burada degil konum bekcisinde ele alinir.
+  bool add(DateTime now, StreamProgress? p) {
     final v = p?.video;
     final a = p?.audio;
     if (v == null || a == null) {
       reset();
-      return null;
+      return false;
     }
     final last = _last;
     if (last == null || now.difference(last) > kProbeGap) {
       _last = now;
-      _vReader = v.reader;
+      _vReader = v;
       _vMovedAt = now;
-      _aAtMove = a.reader;
+      _aAtMove = a;
       _seen = 0;
-      return null;
+      return false;
     }
     _last = now;
-    final dv = v.reader - _vReader;
-    _vReader = v.reader;
+    final dv = v - _vReader;
+    _vReader = v;
     if (dv < 0 || dv > kVideoMoveEps) {
       if (dv > 0) _seen += dv;
       _vMovedAt = now;
-      _aAtMove = a.reader;
-      return null;
+      _aAtMove = a;
+      return false;
     }
-    if (!seen) return null;
+    if (!seen) return false;
     final idle = now.difference(_vMovedAt);
-    if (idle < freezeAfter) return null;
-    final audioAdv = a.reader - _aAtMove;
-    if (audioAdv < idle.inMilliseconds / 1000.0 * 0.5) return null;
-    final end = v.end;
-    if (end == null) return VideoFreeze.unknown;
-    return (end - v.reader) >= kVideoAheadMin
-        ? VideoFreeze.decoder
-        : VideoFreeze.providerVideo;
+    if (idle < freezeAfter) return false;
+    final audioAdv = a - _aAtMove;
+    return audioAdv >= idle.inMilliseconds / 1000.0 * 0.5;
   }
 }
 

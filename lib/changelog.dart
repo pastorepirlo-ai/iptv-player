@@ -8,6 +8,13 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.8', '2026-12-20', [
+    'Görüntü izleme düzeltildi: Windows teşhisi, kullanılan mpv sürümünde akış başına tampon bilgisinin '
+        'olmadığını gösterdi. Görüntü donması artık son gösterilen kare zamanı ile ses konumu karşılaştırılarak '
+        'tespit edilir.',
+    'Bu mpv sürümünde donmanın sebebi (çözücü mü, sağlayıcı mı) ayırt edilemez: yayın önce aynı çözücüyle '
+        'yeniden açılır; 10 dakikada ikinci kez olursa çözücü bir kademe yedeğe alınır.',
+  ]),
   ChangelogEntry('0.3.7', '2026-12-20', [
     'Gerçek Windows denemesinde "görüntü izleme" okunamadı: ham değer artık yayın bilgisi kutusunda '
         'kısa bir teşhis satırı olarak gösterilir ve akış bilgisi ikinci bir yoldan da okunur.',

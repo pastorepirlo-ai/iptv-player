@@ -1,36 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_player/services/antifreeze.dart';
 
-String js({
-  double? vr,
-  double? ve,
-  double? ar,
-  double? ae,
-  bool video = true,
-  bool audio = true,
-}) =>
-    jsonEncode({
-      'seekable-ranges': [],
-      'reader-pts': 1.0,
-      'ts-per-stream': [
-        if (video)
-          {'type': 'video', 'reader-pts': vr, 'cache-end': ve, 'cache-duration': 1.0},
-        if (audio)
-          {'type': 'audio', 'reader-pts': ar, 'cache-end': ae, 'cache-duration': 1.0},
-      ],
-    });
-
-StreamProgress prog({
-  required double vr,
-  double? ve,
-  required double ar,
-}) =>
-    StreamProgress(
-      video: TrackProgress(reader: vr, end: ve),
-      audio: TrackProgress(reader: ar, end: ar + 1),
-    );
+StreamProgress prog({required double v, required double a}) =>
+    StreamProgress(video: v, audio: a);
 
 void main() {
   final t0 = DateTime.utc(2026, 12, 20, 12);
@@ -96,201 +68,172 @@ void main() {
     });
   });
 
-  group('parseStreamProgress', () {
-    test('goruntu ve ses okuma konumlari okunur (int de olur)', () {
-      final p = parseStreamProgress(js(vr: 100.5, ve: 110, ar: 100.25, ae: 111.5))!;
-      expect(p.video!.reader, 100.5);
-      expect(p.video!.end, 110);
-      expect(p.audio!.reader, 100.25);
-      expect(p.audio!.end, 111.5);
+  group('parsePositions (mpv time-pos ve audio-pts)', () {
+    test('sayilar okunur (tam sayi, bosluk ve satir sonu da olur)', () {
+      final p = parsePositions('123.456000', ' 120.5\n');
+      expect(p.video, 123.456);
+      expect(p.audio, 120.5);
+      expect(parsePositions('7', '8').video, 7);
     });
 
     test('okunamayan ya da beklenmeyen metin null verir (hicbir sey tetiklenmez)', () {
-      expect(parseStreamProgress(null), isNull);
-      expect(parseStreamProgress(''), isNull);
-      expect(parseStreamProgress('  '), isNull);
-      expect(parseStreamProgress('not json'), isNull);
-      expect(parseStreamProgress('[1,2,3]'), isNull);
-      expect(parseStreamProgress('{"seekable-ranges":[]}'), isNull);
-      expect(parseStreamProgress('{"ts-per-stream":{}}'), isNull);
-      expect(parseStreamProgress('{"ts-per-stream":[]}'), isNull);
+      for (final bad in <String?>[null, '', '  ', '!StateError', 'abc', 'nan', 'inf', '-inf']) {
+        final p = parsePositions(bad, bad);
+        expect(p.video, isNull, reason: '$bad');
+        expect(p.audio, isNull, reason: '$bad');
+      }
     });
 
-    test('reader-pts olmayan kayit atlanir; yalnizca ses varsa goruntu null', () {
-      final p = parseStreamProgress(js(vr: null, ar: 5, ae: 6))!;
-      expect(p.video, isNull);
-      expect(p.audio!.reader, 5);
-    });
-
-    test('cache-end yoksa end null', () {
-      final p = parseStreamProgress(js(vr: 1, ar: 2))!;
-      expect(p.video!.end, isNull);
-    });
-
-    test('bilinmeyen tur yok sayilir, ilk goruntu kaydi gecerli', () {
-      final raw = jsonEncode({
-        'ts-per-stream': [
-          {'type': 'sub', 'reader-pts': 9.0},
-          {'type': 'video', 'reader-pts': 1.0, 'cache-end': 2.0},
-          {'type': 'video', 'reader-pts': 50.0},
-          {'type': 'audio', 'reader-pts': 3.0},
-          'garbage',
-        ],
-      });
-      final p = parseStreamProgress(raw)!;
-      expect(p.video!.reader, 1.0);
-      expect(p.audio!.reader, 3.0);
+    test('biri okunamazsa o alan null, digeri korunur', () {
+      final p = parsePositions('10.5', null);
+      expect(p.video, 10.5);
+      expect(p.audio, isNull);
     });
   });
 
   group('VideoFreezeDetector: ses suruyor, goruntu donuk', () {
     // 4 sn aralikla olcum. Ilk [healthy] sn saglikli; sonra goruntu sabit.
-    VideoFreeze? run(
+    bool run(
       VideoFreezeDetector d, {
       required int healthy,
       required int total,
-      double ahead = 5,
       bool audioFreezes = false,
-      bool videoEnd = true,
       int step = 4,
     }) {
-      double vr = 100, ar = 100;
-      VideoFreeze? out;
+      double v = 100, a = 100;
+      var out = false;
       for (var s = 0; s <= total; s += step) {
         if (s > 0) {
-          if (s <= healthy) vr += step;
-          if (!(audioFreezes && s > healthy)) ar += step;
+          if (s <= healthy) v += step;
+          if (!(audioFreezes && s > healthy)) a += step;
         }
-        final r = d.add(
-          at(s),
-          prog(vr: vr, ve: videoEnd ? vr + ahead : null, ar: ar),
-        );
-        out ??= r;
+        if (d.add(at(s), prog(v: v, a: a))) out = true;
       }
       return out;
     }
 
     test('saglikli yayinda hicbir zaman tetiklenmez', () {
-      expect(run(VideoFreezeDetector(), healthy: 600, total: 600), isNull);
+      expect(run(VideoFreezeDetector(), healthy: 600, total: 600), isFalse);
     });
 
-    test('goruntu paketleri tamponda ama ilerlemiyor -> cozucu', () {
-      expect(run(VideoFreezeDetector(), healthy: 12, total: 40), VideoFreeze.decoder);
+    test('goruntu durdu, ses suruyor -> donma', () {
+      expect(run(VideoFreezeDetector(), healthy: 12, total: 40), isTrue);
     });
 
     test('8 sn dolmadan tetiklenmez', () {
       // Son hareket t=12; 16'da bosta 4 sn, 20'de 8 sn.
       final d = VideoFreezeDetector();
-      double vr = 100, ar = 100;
-      VideoFreeze? last;
+      double v = 100, a = 100;
+      var last = false;
       for (var s = 0; s <= 16; s += 4) {
-        if (s > 0 && s <= 12) vr += 4;
-        if (s > 0) ar += 4;
-        last = d.add(at(s), prog(vr: vr, ve: vr + 5, ar: ar));
+        if (s > 0 && s <= 12) v += 4;
+        if (s > 0) a += 4;
+        last = d.add(at(s), prog(v: v, a: a));
       }
-      expect(last, isNull);
-      ar += 4;
-      expect(d.add(at(20), prog(vr: vr, ve: vr + 5, ar: ar)), VideoFreeze.decoder);
-    });
-
-    test('goruntu paketi hic gelmiyor (tampon bos) -> saglayici tarafi', () {
-      expect(run(VideoFreezeDetector(), healthy: 12, total: 40, ahead: 0.1),
-          VideoFreeze.providerVideo);
-    });
-
-    test('tamponun durumu okunamazsa -> bilinmiyor (cozucuyu suclamaz)', () {
-      expect(run(VideoFreezeDetector(), healthy: 12, total: 40, videoEnd: false),
-          VideoFreeze.unknown);
+      expect(last, isFalse);
+      a += 4;
+      expect(d.add(at(20), prog(v: v, a: a)), isTrue);
     });
 
     test('ses de durduysa goruntu donmasi sayilmaz (genel takilma baska yerde)', () {
       expect(run(VideoFreezeDetector(), healthy: 12, total: 60, audioFreezes: true),
-          isNull);
+          isFalse);
     });
 
     test('goruntu hic ilerlemediyse (kapak resimli radyo) hic alarm yok', () {
-      expect(run(VideoFreezeDetector(), healthy: 0, total: 300), isNull);
+      expect(run(VideoFreezeDetector(), healthy: 0, total: 300), isFalse);
     });
 
     test('kisa duraksama (4 sn) alarm vermez', () {
       final d = VideoFreezeDetector();
-      var vr = 100.0, ar = 100.0;
+      var v = 100.0, a = 100.0;
       for (var s = 0; s <= 80; s += 4) {
-        if (s > 0) ar += 4;
-        if (s > 0 && s != 40) vr += 4; // yalnizca bir olcumde durdu
-        expect(d.add(at(s), prog(vr: vr, ve: vr + 5, ar: ar)), isNull, reason: 's=$s');
+        if (s > 0) a += 4;
+        if (s > 0 && s != 40) v += 4; // yalnizca bir olcumde durdu
+        expect(d.add(at(s), prog(v: v, a: a)), isFalse, reason: 's=$s');
+      }
+    });
+
+    test('goruntu sese gore sabit bir sure geride ama ilerliyorsa alarm yok', () {
+      // Ses-goruntu farki 2.5 sn olsa da ikisi de ilerliyor: donma degil.
+      final d = VideoFreezeDetector();
+      var v = 100.0, a = 102.5;
+      for (var s = 0; s <= 120; s += 4) {
+        if (s > 0) {
+          v += 4;
+          a += 4;
+        }
+        expect(d.add(at(s), prog(v: v, a: a)), isFalse, reason: 's=$s');
       }
     });
 
     test('ses cok yavas ilerliyorsa (yarisindan az) tetiklenmez', () {
       final d = VideoFreezeDetector();
-      var vr = 100.0, ar = 100.0;
-      VideoFreeze? r;
+      var v = 100.0, a = 100.0;
+      var r = false;
       for (var s = 0; s <= 40; s += 4) {
-        if (s > 0 && s <= 12) vr += 4;
-        if (s > 0) ar += s <= 12 ? 4 : 0.5;
-        r = d.add(at(s), prog(vr: vr, ve: vr + 5, ar: ar)) ?? r;
+        if (s > 0 && s <= 12) v += 4;
+        if (s > 0) a += s <= 12 ? 4 : 0.5;
+        r = d.add(at(s), prog(v: v, a: a)) || r;
       }
-      expect(r, isNull);
+      expect(r, isFalse);
     });
 
-    test('goruntu bilgisi yoksa sifirlanir ve tetiklenmez', () {
+    test('goruntu ya da ses okunamazsa sifirlanir ve tetiklenmez', () {
       final d = VideoFreezeDetector();
       for (var s = 0; s <= 60; s += 4) {
-        expect(
-          d.add(at(s), StreamProgress(audio: TrackProgress(reader: 100.0 + s))),
-          isNull,
-        );
+        expect(d.add(at(s), StreamProgress(audio: 100.0 + s)), isFalse);
       }
       expect(d.seen, isFalse);
-      expect(d.add(at(64), null), isNull);
+      expect(d.add(at(64), StreamProgress(video: 5.0)), isFalse);
+      expect(d.add(at(68), null), isFalse);
     });
 
     test('reset sonrasi bastan olcer: hemen tetiklenmez', () {
       final d = VideoFreezeDetector();
-      expect(run(d, healthy: 12, total: 40), VideoFreeze.decoder);
+      expect(run(d, healthy: 12, total: 40), isTrue);
       d.reset();
       expect(d.seen, isFalse);
-      expect(d.add(at(100), prog(vr: 112, ve: 117, ar: 140)), isNull);
-      expect(d.add(at(104), prog(vr: 112, ve: 117, ar: 144)), isNull);
-      expect(d.add(at(120), prog(vr: 112, ve: 117, ar: 160)), isNull);
+      expect(d.add(at(100), prog(v: 112, a: 140)), isFalse);
+      expect(d.add(at(104), prog(v: 112, a: 144)), isFalse);
+      expect(d.add(at(120), prog(v: 112, a: 160)), isFalse);
     });
 
     test('olcumler arasi 20 sn\'den uzun bosluk (uyku) olcumu bastan baslatir', () {
       final d = VideoFreezeDetector();
-      var vr = 100.0, ar = 100.0;
-      d.add(at(0), prog(vr: vr, ve: vr + 5, ar: ar));
+      var v = 100.0, a = 100.0;
+      d.add(at(0), prog(v: v, a: a));
       for (var s = 4; s <= 12; s += 4) {
-        vr += 4;
-        ar += 4;
-        d.add(at(s), prog(vr: vr, ve: vr + 5, ar: ar));
+        v += 4;
+        a += 4;
+        d.add(at(s), prog(v: v, a: a));
       }
       expect(d.seen, isTrue);
       // 60 sn sonra: goruntu sabit gorunse de bu ilk (taban) olcumdur.
-      expect(d.add(at(72), prog(vr: vr, ve: vr + 5, ar: ar + 60)), isNull);
+      expect(d.add(at(72), prog(v: v, a: a + 60)), isFalse);
       expect(d.seen, isFalse);
     });
 
-    test('okuma konumu geri giderse (kesinti) hareket sayilir', () {
+    test('konum geri giderse (kesinti, zaman damgasi sarmasi) hareket sayilir', () {
       final d = VideoFreezeDetector();
-      var vr = 100.0, ar = 100.0;
-      d.add(at(0), prog(vr: vr, ve: vr + 5, ar: ar));
+      var v = 100.0, a = 100.0;
+      d.add(at(0), prog(v: v, a: a));
       for (var s = 4; s <= 12; s += 4) {
-        vr += 4;
-        ar += 4;
-        d.add(at(s), prog(vr: vr, ve: vr + 5, ar: ar));
+        v += 4;
+        a += 4;
+        d.add(at(s), prog(v: v, a: a));
       }
       // Zaman damgasi basa sardi, sonra yine ilerledi: bu bir donma degil.
       for (var s = 16; s <= 40; s += 4) {
-        ar += 4;
-        vr = s == 16 ? 10.0 : vr + 4;
-        expect(d.add(at(s), prog(vr: vr, ve: vr + 5, ar: ar)), isNull, reason: 's=$s');
+        a += 4;
+        v = s == 16 ? 10.0 : v + 4;
+        expect(d.add(at(s), prog(v: v, a: a)), isFalse, reason: 's=$s');
       }
     });
 
     test('esik ozellestirilebilir', () {
       final d = VideoFreezeDetector(freezeAfter: const Duration(seconds: 4));
-      expect(run(d, healthy: 12, total: 24), VideoFreeze.decoder);
+      expect(run(d, healthy: 12, total: 24), isTrue);
     });
   });
 
@@ -410,59 +353,24 @@ void main() {
     });
   });
 
-  group('progressFromEntries (alt yol okumasi)', () {
-    test('ilk video ve ilk ses alinir; reader olmayan atlanir', () {
-      final p = progressFromEntries([
-        (type: 'sub', reader: 1.0, end: 2.0),
-        (type: 'video', reader: null, end: 5.0),
-        (type: 'video', reader: 10.0, end: 12.0),
-        (type: 'audio', reader: 9.5, end: null),
-        (type: 'video', reader: 99.0, end: 99.0),
-      ])!;
-      expect(p.video!.reader, 10.0);
-      expect(p.video!.end, 12.0);
-      expect(p.audio!.reader, 9.5);
-      expect(p.audio!.end, isNull);
-    });
-
-    test('kayit yoksa ya da yalnizca bilinmeyen turler varsa null', () {
-      expect(progressFromEntries(const []), isNull);
-      expect(progressFromEntries([(type: 'sub', reader: 1.0, end: 1.0)]), isNull);
-    });
-  });
-
   group('describeProbe (teshis metni)', () {
-    test('okunamayan degerler', () {
-      expect(describeProbe(null), 'okunamadı');
-      expect(describeProbe(''), 'boş değer');
-      expect(describeProbe('   '), 'boş değer');
-      expect(describeProbe('!StateError'), 'okuma hatası StateError');
+    test('iki deger de okunuyorsa', () {
+      expect(describeProbe('10.5', '10.4'), 'okunuyor');
     });
 
-    test('JSON olmayan metin kisaltilir ve tek satir olur', () {
-      final t = describeProbe('seekable-ranges=\n${'x' * 300}');
-      expect(t.startsWith('JSON değil: seekable-ranges= xxx'), isTrue);
+    test('okunamayan degerler hangi ozellik oldugunu soyler', () {
+      expect(describeProbe(null, '1'), 'time-pos okunamadı');
+      expect(describeProbe('1', ''), 'audio-pts boş değer');
+      expect(describeProbe('1', '   '), 'audio-pts boş değer');
+      expect(describeProbe('!StateError', '2'), 'time-pos okuma hatası StateError');
+      expect(describeProbe(null, null), 'time-pos okunamadı · audio-pts okunamadı');
+    });
+
+    test('sayi olmayan metin kisaltilir ve tek satir olur', () {
+      final t = describeProbe('1', 'seekable-ranges=\n${'x' * 300}');
+      expect(t.startsWith('audio-pts sayı değil: seekable-ranges= xxx'), isTrue);
       expect(t.contains('\n'), isFalse);
-      expect(t.length, lessThan(120));
-    });
-
-    test('JSON ama beklenen alan yok: anahtar adlari gorunur', () {
-      expect(
-        describeProbe('{"seekable-ranges":[],"reader-pts":1.0}'),
-        'ts-per-stream yok, anahtarlar: seekable-ranges,reader-pts',
-      );
-      expect(describeProbe('[1]'), startsWith('JSON ama harita değil'));
-      expect(describeProbe('{"ts-per-stream":5}'), 'ts-per-stream liste değil');
-      expect(describeProbe('{"ts-per-stream":[]}'), 'ts-per-stream boş');
-      expect(
-        describeProbe('{"ts-per-stream":[{"type":"video"}]}'),
-        'akış kaydı eksik, alanlar: type',
-      );
-    });
-
-    test('okunabiliyorsa hangi akislar var', () {
-      expect(describeProbe(js(vr: 1, ar: 2)), 'video=var, ses=var');
-      expect(describeProbe(js(vr: 1, ar: 2, audio: false)), 'video=var, ses=yok');
+      expect(t.length, lessThan(80));
     });
 
     test('teshis satiri yalnizca okunamiyorken eklenir', () {

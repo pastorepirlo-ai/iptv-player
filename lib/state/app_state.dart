@@ -179,7 +179,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   int _probeTick = 0;
   bool _probing = false;
   bool _gaveUpUnstable = false;
-  DateTime? _videoReloadAt;
   int bufferWaits = 0;
   String? _probeDiag;
   int _probeFailures = 0;
@@ -1743,7 +1742,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (!auto && !alt) {
       _budget.clear();
       _gaveUpUnstable = false;
-      _videoReloadAt = null;
       _reconnectUsed = 0;
       _offlineWaits = 0;
       _reconnectTimer?.cancel();
@@ -2050,8 +2048,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(player.pause());
   }
 
-  /// Konum ilerlerken goruntunun de ilerleyip ilerlemedigine bakar (4 sn'de bir).
-  /// mpv sinyali okunamazsa hicbir sey yapilmaz.
+  /// Konum ilerlerken goruntunun de ilerleyip ilerlemedigine bakar (4 sn'de bir):
+  /// mpv `time-pos` (son gosterilen kare) ile `audio-pts` (ses) karsilastirilir.
+  /// Sinyal okunamazsa hicbir sey yapilmaz.
   void _probeVideo(Channel c) {
     if (_probing || !_advancedOnce) return;
     final now = DateTime.now();
@@ -2065,26 +2064,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _probing = true;
     unawaited(() async {
       try {
-        final raw = await _getRaw('demuxer-cache-state');
+        final tp = await _getRaw('time-pos');
+        final ap = await _getRaw('audio-pts');
         if (current?.key != c.key || _hiddenAt != null || !player.state.playing) {
           return;
         }
-        var p = parseStreamProgress(raw);
-        var diag = p == null ? describeProbe(raw) : null;
-        if (p == null) {
-          // Ikinci yol: akis basina alanlari tek tek oku.
-          p = await _probeBySubpaths();
-          if (p != null) diag = null;
-        }
-        final ok = p != null && p.video != null && p.audio != null;
+        final p = parsePositions(tp, ap);
+        final ok = p.video != null && p.audio != null;
         _probeFailures = ok ? 0 : _probeFailures + 1;
         _probeDiag = ok
             ? null
             : scrubUrls(redactSecrets(
-                diag ?? describeProbe(raw),
+                describeProbe(tp, ap),
                 maskers: _storage.allMaskers,
               ));
-        final r = _vfd.add(DateTime.now(), p);
+        final frozen = _vfd.add(DateTime.now(), p);
         final next = !ok
             ? ProbeState.unknown
             : (_vfd.seen ? ProbeState.ok : ProbeState.measuring);
@@ -2092,7 +2086,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           probeState = next;
           notifyListeners();
         }
-        if (r != null) await _onVideoFreeze(c, r);
+        if (frozen) await _onVideoFreeze(c);
       } catch (_) {
         // Olcum hatasi hicbir kurtarma tetiklemez.
       } finally {
@@ -2111,45 +2105,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// `demuxer-cache-state` tek parca okunamadiysa alt yollardan okur
-  /// (`.../ts-per-stream/N/type|reader-pts|cache-end`). Bulunamazsa null.
-  Future<StreamProgress?> _probeBySubpaths() async {
-    final entries = <({String type, double? reader, double? end})>[];
-    for (var i = 0; i < 4; i++) {
-      final base = 'demuxer-cache-state/ts-per-stream/$i';
-      final raw = await _getRaw('$base/type');
-      final type = raw?.trim() ?? '';
-      if (type.isEmpty || type.startsWith('!')) break;
-      entries.add((
-        type: type,
-        reader: double.tryParse(await _getRaw('$base/reader-pts') ?? ''),
-        end: double.tryParse(await _getRaw('$base/cache-end') ?? ''),
-      ));
-    }
-    return progressFromEntries(entries);
-  }
-
-  /// Ses suruyor, goruntu donuk. Sebebe gore: cozucu ise cozucu kademesi ve
-  /// yeniden baglanma; goruntu paketi hic gelmiyorsa (saglayici) en cok bir kez
-  /// yeniden baglanilir, tekrarlarsa israr edilmez.
-  Future<void> _onVideoFreeze(Channel c, VideoFreeze kind) async {
+  /// Ses suruyor, goruntu donuk. Bu libmpv'de donmanin sebebi (cozucu mu, saglayici
+  /// mi) ayirt edilemez; bu yuzden once yayin ayni cozucuyle yeniden acilir. 10 dk
+  /// icinde ikinci kez olursa cozucu bir kademe yedege alinir (Uyumlu, sonra
+  /// Yazilim). Kesinti butcesi (10 dk'da 4) ve ust uste baglanma siniri gecerlidir.
+  Future<void> _onVideoFreeze(Channel c) async {
     _vfd.reset();
     final now = DateTime.now();
     stallCount++;
-    if (kind == VideoFreeze.providerVideo) {
-      _logPlayerError('Görüntü gelmiyor, ses sürüyor (veri akışı yok)');
-      final last = _videoReloadAt;
-      _videoReloadAt = now;
-      if (last != null && now.difference(last) < const Duration(minutes: 10)) {
-        _logPlayerError('Görüntü yine gelmedi: yeniden bağlanma tekrarlanmadı');
-        return;
-      }
-    } else if (kind == VideoFreeze.decoder) {
-      _logPlayerError('Görüntü dondu, ses sürüyor (çözücü)');
-      await _noteDecoderFreeze(now);
-    } else {
-      _logPlayerError('Görüntü dondu, ses sürüyor');
-    }
+    _logPlayerError('Görüntü dondu, ses sürüyor');
+    await _noteDecoderFreeze(now);
     if (current?.key != c.key) return;
     if (_scheduleReconnect()) return;
     _giveUp();
