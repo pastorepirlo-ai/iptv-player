@@ -289,3 +289,7 @@ ResumeAction resumeActionFor({
       ? ResumeAction.reload
       : ResumeAction.play;
 }
+
+/// Kanal degisiminde son tiklamadan sonra yayini acmadan once beklenen sure.
+/// Bu sure icinde baska bir kanal secilirse ara kanal hic acilmaz.
+const Duration kOpenSettle = Duration(milliseconds: 150);

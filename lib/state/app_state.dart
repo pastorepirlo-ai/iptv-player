@@ -592,6 +592,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       sources = next;
       await _storage.setActiveSourceId(s.id);
       _flushProgress();
+      _openSeq++;
       await player.stop();
       active = s;
       current = null;
@@ -1158,6 +1159,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _reset() async {
+    _openSeq++;
     await player.stop();
     channels = [];
     _counts = {};
@@ -2135,6 +2137,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _stutter.reset();
     _bufferingSince = null;
     _cacheBase = null;
+    final seq = ++_openSeq;
     if (!alt && !auto && c.type != ContentType.series) _touchRecent(c);
     notifyListeners();
     final url = chooseStreamUrl(
@@ -2178,9 +2181,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (id != null) unawaited(_storage.saveProgress(id, _progress.values));
     }
     final start = c.type == ContentType.live ? null : resumeStart(_progress[c.key]);
+    // Hizli kanal gecisinde (ust uste tiklama, yukari/asagi tuslari) ara kanallar
+    // acilmaz: yalnizca sonuncusu acilir. Cozucuyu ve baglantiyi bosuna ac-kapa
+    // yapmamak icin kisa bir bekleme var; yeniden baglanma ve yedek adreste yok.
+    if (!auto && !alt) {
+      await Future<void>.delayed(kOpenSettle);
+    }
+    if (seq != _openSeq) return;
     await player.open(Media(url, httpHeaders: headers, start: start));
+    if (seq != _openSeq) return;
     if (c.type == ContentType.live) _armStable();
   }
+
+  /// Her `play` cagrisi artirir; bekleyen eski cagri, yenisi gelince vazgecer.
+  int _openSeq = 0;
 
   bool _tracksChosen = false;
 
@@ -2695,6 +2709,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Oynatmayi durdurur (film/dizi sayfasindan cikinca).
   Future<void> stopPlayback() async {
+    _openSeq++;
     _flushProgress(markWatched: true);
     _reconnectTimer?.cancel();
     _stableTimer?.cancel();

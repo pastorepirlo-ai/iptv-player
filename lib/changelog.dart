@@ -13,6 +13,8 @@ const List<ChangelogEntry> kChangelog = [
         '(1) 0.3.19\'daki "görüntüyü ekran boyutunda çiz" özelliği artık varsayılan kapalı ve Ayarlar → Oynatıcı\'da '
         '"deneysel" bir anahtar. (2) Görüntü kalitesi bir kez tekrar "Varsayılan" yapıldı; "Kalite" seçeneği ağır '
         'bir ölçekleyici kullanıyor. İkisini de isteyen Ayarlar\'dan açabilir.',
+    'Kanaldan kanala hızlı geçişte ara kanallar artık hiç açılmıyor; son seçilen kanal yarım saniyeden kısa '
+        'bir beklemeyle açılır. Çözücüyü ve bağlantıyı boşuna aç-kapa yapmamak için (atılma ihtimaline karşı).',
   ]),
   ChangelogEntry('0.3.19', '2026-12-21', [
     'Windows: büyük ekranda bulanıklık giderildi. Video kendi boyutunda çizilip ekrana Flutter tarafından '
