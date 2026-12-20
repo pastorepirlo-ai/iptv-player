@@ -8,6 +8,12 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.10', '2026-12-20', [
+    'Dizi izlediğinde, favoriye eklemesen de "Son izlenenler" listesine eklenir (dizinin kendisi; dokununca dizi sayfası açılır). '
+        'Filmler de aynı listede kalır.',
+    'Geçmiş artık tür başına 50 kayıt tutar: çok kanal gezmek film ve dizi geçmişini silmez.',
+    '"Son izlenenler" ve "Devam edenler" listesi seçili sıralamadan etkilenmez; en son izlenen başta kalır.',
+  ]),
   ChangelogEntry('0.3.9', '2026-12-20', [
     'Dizi ve film sayfasında sağlayıcı süreyi "0" gönderince görünen anlamsız "0" etiketi gizlendi.',
     'Canlı TV program tablosunda "şimdi" etiketi saat yazısının üstüne binmiyor.',

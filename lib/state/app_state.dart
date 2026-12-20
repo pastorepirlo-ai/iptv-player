@@ -25,6 +25,7 @@ import '../services/m3u_parser.dart';
 import '../services/mpv_args.dart';
 import '../services/play_options.dart';
 import '../services/playback_policy.dart';
+import '../services/recents.dart';
 import '../services/refresh_policy.dart';
 import '../services/secret_store.dart';
 import '../services/secrets.dart';
@@ -1168,7 +1169,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       it = it.where((c) => c.name.toLowerCase().contains(q));
     }
     final list = it.toList();
-    if (section != ContentType.live) _sortList(list);
+    // "Son izlenenler" ve "Devam edenler" en yeni basta kalir; siralama uygulanmaz.
+    if (section != ContentType.live && country != kRecent && country != kContinue) {
+      _sortList(list);
+    }
     visible = list;
   }
 
@@ -1333,10 +1337,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   int get recentCount => recents.where((c) => c.type == section).length;
 
   void _touchRecent(Channel c) {
-    if (c.type == ContentType.series) return;
-    recents.removeWhere((r) => r.key == c.key);
-    recents.insert(0, c);
-    if (recents.length > 50) recents = recents.sublist(0, 50);
+    recents = pushRecent(recents, c);
     final id = active?.id;
     if (id != null) unawaited(_storage.saveRecents(id, recents));
     if (country == kRecent) _applyFilter();
@@ -1570,6 +1571,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           plot: e.plot,
         ),
     ];
+    // Gecmise bolum degil dizinin kendisi yazilir: dokununca dizi sayfasi acilir.
+    _touchRecent(series);
     await play(_queue[index], resume: resume);
   }
 
@@ -1758,7 +1761,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _vfd.reset();
     _bufferingSince = null;
     _cacheBase = null;
-    if (!alt && !auto) _touchRecent(c);
+    if (!alt && !auto && c.type != ContentType.series) _touchRecent(c);
     notifyListeners();
     final url = chooseStreamUrl(
       url: c.url,
