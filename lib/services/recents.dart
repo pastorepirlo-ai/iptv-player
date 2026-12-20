@@ -13,3 +13,12 @@ List<Channel> pushRecent(List<Channel> list, Channel c, {int perType = 50}) {
   }
   return out;
 }
+
+/// "Son kanal": son izlenenler listesinde (en yeni basta) simdiki yayindan baska,
+/// ilk CANLI kanal; yoksa null. [currentUrl] simdi oynayan yayinin adresi.
+Channel? previousLive(List<Channel> recents, String? currentUrl) {
+  for (final c in recents) {
+    if (c.type == ContentType.live && c.url != currentUrl) return c;
+  }
+  return null;
+}

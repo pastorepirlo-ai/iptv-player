@@ -36,6 +36,7 @@ import '../services/storage.dart';
 import '../services/tmdb.dart';
 import '../services/update_install.dart';
 import '../services/url_guard.dart';
+import '../services/wifi_lock.dart';
 import '../version.dart';
 import '../services/xtream_api.dart';
 
@@ -348,6 +349,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _playSub = player.stream.playing.listen((p) {
       // Duraklatmadan donunce bekleme suresi yeniden baslar.
       if (p) _lastAdvance = DateTime.now();
+      unawaited(setWifiLock(p));
       _vfd.reset();
       _stutter.reset();
       _bufferingSince = null;
@@ -2652,6 +2654,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return false;
   }
 
+  /// Son izlenen (simdiki yayindan onceki) canli kanal; yoksa null.
+  Channel? get lastLive => previousLive(recents, current?.url);
+
+  /// Son izlenen canli kanala doner.
+  void zapLast() {
+    final c = lastLive;
+    if (c != null) play(c);
+  }
+
   void zap(int delta) {
     final cur = current;
     if (cur == null) return;
@@ -2829,6 +2840,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _tick?.cancel();
     _refreshTimer?.cancel();
     _queryTimer?.cancel();
+    unawaited(setWifiLock(false));
     _devSub?.cancel();
     _errSub?.cancel();
     _playSub?.cancel();

@@ -67,4 +67,35 @@ void main() {
       expect(base.length, 1);
     });
   });
+
+  group('previousLive (son kanal)', () {
+    test('simdiki yayindan onceki ilk canli kanali verir', () {
+      final l = [live(3), live(2), live(1)];
+      expect(previousLive(l, live(3).url)?.name, 'K2');
+    });
+
+    test('film ve dizi atlanir', () {
+      final l = [live(3), movie(9), show('a'), live(1)];
+      expect(previousLive(l, live(3).url)?.name, 'K1');
+    });
+
+    test('baska canli kanal yoksa null', () {
+      expect(previousLive([live(3)], live(3).url), isNull);
+      expect(previousLive([movie(1)], null), isNull);
+      expect(previousLive([], live(1).url), isNull);
+    });
+
+    test('simdiki yayin yoksa en yeni canli kanal', () {
+      expect(previousLive([live(5), live(4)], null)?.name, 'K5');
+    });
+
+    test('ardisik gecis: A->B->0->A->0->B', () {
+      var l = <Channel>[];
+      l = pushRecent(l, live(1)); // A
+      l = pushRecent(l, live(2)); // B
+      expect(previousLive(l, live(2).url)?.name, 'K1');
+      l = pushRecent(l, live(1)); // 0 ile A'ya don
+      expect(previousLive(l, live(1).url)?.name, 'K2');
+    });
+  });
 }

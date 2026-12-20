@@ -15,6 +15,10 @@ const List<ChangelogEntry> kChangelog = [
     'Takılma geçmişi: ağ kesintisi, yavaş tamponlama, çözücü takılması, görüntü donması ve kasma kalıcı olarak '
         'kaydedilir (son 7 gün, adres ve şifre yok). Ayarlar → Sorun giderme sayfasında son 24 saatin özeti ve '
         'tahmini yorum görünür ("ağ/sağlayıcı" mı "cihaz" mı); özet tanılama raporuna da yazılır.',
+    'Son kanal: oynatıcıda "Son kanal" düğmesi ve kumandada ya da klavyede 0 tuşu, bir önce izlediğin canlı '
+        'kanala döner (TV kumandalarındaki "recall" gibi).',
+    'Android: yayın oynarken Wi-Fi\'ın uykuya geçip yayını koparması engellenir (Wi-Fi kilidi; yalnızca oynarken '
+        'tutulur, durunca bırakılır). Yerel kod bir cihazda denenmedi; çalışmazsa oynatma etkilenmez.',
     'Arama kutusunda her harfte tüm liste yeniden süzülmüyor: yazmayı bırakınca (250 ms) bir kez süzülür. '
         'Büyük listelerde yazarken oluşan takılma azalır.',
   ]),

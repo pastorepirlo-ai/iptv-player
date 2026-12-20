@@ -154,6 +154,9 @@ class _PlayerViewState extends State<PlayerView> {
       case RemoteAction.zapPrev:
         app.zap(-1);
         _poke();
+      case RemoteAction.zapLast:
+        app.zapLast();
+        _poke();
     }
   }
 
@@ -205,6 +208,7 @@ class _PlayerViewState extends State<PlayerView> {
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => app.zap(1),
         const SingleActivator(LogicalKeyboardKey.pageUp): () => app.zap(-1),
         const SingleActivator(LogicalKeyboardKey.pageDown): () => app.zap(1),
+        const SingleActivator(LogicalKeyboardKey.digit0): () => app.zapLast(),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
             _horizontal(app, TraversalDirection.left, -1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -544,6 +548,8 @@ class _Overlay extends StatelessWidget {
                               Duration(seconds: app.settings.skipSeconds))),
                     if (app.canZap)
                       _btn(Icons.skip_next, 'Sonraki', () => app.zap(1)),
+                    if (live && app.lastLive != null)
+                      _btn(Icons.history, 'Son kanal (0)', app.zapLast),
                   ],
                 ),
               ),

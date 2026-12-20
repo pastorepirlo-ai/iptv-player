@@ -15,6 +15,9 @@ enum RemoteAction {
   seekBack,
   zapNext,
   zapPrev,
+
+  /// 0 tusu: son izlenen kanala don (TV kumandalarindaki "recall" davranisi).
+  zapLast,
 }
 
 /// Kumanda tuslari. Yon oklari ve Space/F/M/A mevcut klavye baglamalarinda kalir.
@@ -32,6 +35,8 @@ const List<LogicalKeyboardKey> kRemoteKeys = <LogicalKeyboardKey>[
   LogicalKeyboardKey.mediaTrackPrevious,
   LogicalKeyboardKey.channelUp,
   LogicalKeyboardKey.channelDown,
+  LogicalKeyboardKey.digit0,
+  LogicalKeyboardKey.numpad0,
 ];
 
 /// [menuOpen]: oynatici menusu aciksa OK/Sec tusu odaktaki dugmeyi calistirir;
@@ -56,6 +61,9 @@ RemoteAction remoteActionFor(LogicalKeyboardKey key, {required bool menuOpen}) {
   if (key == LogicalKeyboardKey.mediaTrackPrevious ||
       key == LogicalKeyboardKey.channelDown) {
     return RemoteAction.zapPrev;
+  }
+  if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
+    return RemoteAction.zapLast;
   }
   return RemoteAction.none;
 }

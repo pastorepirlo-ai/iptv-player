@@ -9,6 +9,8 @@
   verebilmek icin (kurulumu her zaman kullanici onaylar)
 - Android TV: leanback baslatici kategorisi, dokunmatik ekran zorunlu degil,
   TV ana ekrani afisi (tool/tv_banner.png). Telefon ve tablet ayni kalir.
+- Wi-Fi kilidi: oynatirken Wi-Fi uykuya gecip yayini koparmasin diye izinler
+  (WAKE_LOCK, ACCESS_WIFI_STATE) ve MainActivity'ye kucuk bir MethodChannel.
 """
 import os
 import pathlib
@@ -34,6 +36,13 @@ if "REQUEST_INSTALL_PACKAGES" not in s:
         '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application',
         1,
     )
+for perm in ("android.permission.WAKE_LOCK", "android.permission.ACCESS_WIFI_STATE"):
+    if perm not in s:
+        s = s.replace(
+            "<application",
+            f'<uses-permission android:name="{perm}"/>\n    <application',
+            1,
+        )
 if "usesCleartextTraffic" not in s:
     s = s.replace(
         "<application",
@@ -91,6 +100,85 @@ else:
 
 p.write_text(s, encoding="utf-8")
 print(s)
+
+# --- Wi-Fi kilidi: MainActivity'ye "com.kisisel.iptv_player/wifi" kanali eklenir.
+# Dart tarafi (lib/services/wifi_lock.dart) kanal yoksa ya da hata olursa sessizce
+# atlar; bu yuzden burada bulunamazsa derleme durdurulmaz, yalniz uyari yazilir.
+WIFI_KT = """package {package}
+
+import android.content.Context
+import android.net.wifi.WifiManager
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {{
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.kisisel.iptv_player/wifi")
+            .setMethodCallHandler {{ call, result ->
+                when (call.method) {{
+                    "acquire" -> result.success(acquireWifiLock())
+                    "release" -> {{
+                        releaseWifiLock()
+                        result.success(true)
+                    }}
+                    else -> result.notImplemented()
+                }}
+            }}
+    }}
+
+    private fun acquireWifiLock(): Boolean {{
+        return try {{
+            if (wifiLock == null) {{
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {{
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                }} else {{
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }}
+                val lock = wm.createWifiLock(mode, "iptv_player:playback")
+                lock.setReferenceCounted(false)
+                wifiLock = lock
+            }}
+            if (wifiLock?.isHeld == false) wifiLock?.acquire()
+            true
+        }} catch (e: Exception) {{
+            false
+        }}
+    }}
+
+    private fun releaseWifiLock() {{
+        try {{
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        }} catch (e: Exception) {{
+        }}
+    }}
+
+    override fun onDestroy() {{
+        releaseWifiLock()
+        super.onDestroy()
+    }}
+}}
+"""
+
+_main = pathlib.Path("android/app/src/main")
+_acts = sorted(_main.glob("kotlin/**/MainActivity.kt")) + sorted(
+    _main.glob("java/**/MainActivity.kt")
+)
+if not _acts:
+    print("UYARI: MainActivity.kt bulunamadi, Wi-Fi kilidi eklenmedi")
+else:
+    _kt = _acts[0]
+    _m = re.search(r"^package\s+([\w.]+)", _kt.read_text(encoding="utf-8"), flags=re.M)
+    if not _m:
+        print("UYARI: MainActivity.kt paket satiri yok, Wi-Fi kilidi eklenmedi")
+    else:
+        _kt.write_text(WIFI_KT.format(package=_m.group(1)), encoding="utf-8")
+        print(f"Wi-Fi kilidi eklendi: {_kt}")
 
 # minSdk: Flutter'in varsayilani 24'ten kucukse 24'e cikar.
 for name, old, new in (

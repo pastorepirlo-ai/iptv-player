@@ -60,6 +60,25 @@ void main() {
       }
     });
 
+    test('0 tusu (ust sira ve sayisal tus takimi): son kanala doner', () {
+      for (final k in [LogicalKeyboardKey.digit0, LogicalKeyboardKey.numpad0]) {
+        expect(remoteActionFor(k, menuOpen: false), RemoteAction.zapLast);
+        expect(remoteActionFor(k, menuOpen: true), RemoteAction.zapLast);
+        expect(kRemoteKeys.contains(k), isTrue);
+      }
+    });
+
+    test('diger rakam tuslari bir sey yapmaz', () {
+      for (final k in [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit9,
+        LogicalKeyboardKey.numpad5,
+      ]) {
+        expect(remoteActionFor(k, menuOpen: false), RemoteAction.none);
+        expect(kRemoteKeys.contains(k), isFalse);
+      }
+    });
+
     test('kRemoteKeys listesindeki her tus menu kapaliyken bir is yapar', () {
       expect(kRemoteKeys.toSet().length, kRemoteKeys.length, reason: 'tekrar yok');
       for (final k in kRemoteKeys) {
