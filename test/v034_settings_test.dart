@@ -9,28 +9,86 @@ void main() {
       expect(HwDec.choices(windows: false), [HwDec.auto, HwDec.copy, HwDec.software]);
     });
 
-    test('Windows tum secenekleri sunar', () {
+    test('Windows tum secenekleri sunar; D3D11VA ve NVDEC artik yok', () {
       expect(HwDec.choices(windows: true), HwDec.values);
-      expect(HwDec.values.length, 6);
+      expect(HwDec.values, [HwDec.auto, HwDec.copy, HwDec.software, HwDec.nvdecCopy]);
+      expect(HwDec.values.map((h) => h.name), isNot(contains('d3d11')));
+      expect(HwDec.values.map((h) => h.name), isNot(contains('nvdec')));
     });
 
     test('mpv degerleri', () {
-      expect(HwDec.d3d11.valueFor(windows: true), 'd3d11va');
-      expect(HwDec.nvdec.valueFor(windows: true), 'nvdec');
       expect(HwDec.nvdecCopy.valueFor(windows: true), 'nvdec-copy');
+      expect(HwDec.auto.mpvValue, 'auto-safe');
     });
 
     test('Windows\'a ozel secenek baska platformda otomatige duser', () {
-      for (final h in [HwDec.d3d11, HwDec.nvdec, HwDec.nvdecCopy]) {
-        expect(h.valueFor(windows: false), 'auto-safe', reason: h.name);
-      }
+      expect(HwDec.nvdecCopy.valueFor(windows: false), 'auto-safe');
       expect(HwDec.software.valueFor(windows: false), 'no');
       expect(HwDec.copy.valueFor(windows: false), 'auto-copy');
     });
 
     test('kayitli yeni deger okunur', () {
       expect(AppSettings.parse('{"hwdec":"nvdecCopy"}').hwdec, HwDec.nvdecCopy);
-      expect(AppSettings.parse('{"hwdec":"d3d11"}').hwdec, HwDec.d3d11);
+      expect(AppSettings.parse('{"hwdec":"software"}').hwdec, HwDec.software);
+      expect(AppSettings.parse('{"hwdec":"auto"}').hwdec, HwDec.auto);
+    });
+
+    test('kaldirilan D3D11VA ve NVDEC kaydi Uyumlu\'ya tasinir (donanim korunur)', () {
+      expect(AppSettings.parse('{"hwdec":"d3d11"}').hwdec, HwDec.copy);
+      expect(AppSettings.parse('{"hwdec":"nvdec"}').hwdec, HwDec.copy);
+      expect(HwDec.fromName('d3d11'), HwDec.copy);
+      expect(HwDec.fromName('nvdec'), HwDec.copy);
+    });
+
+    test('bilinmeyen ya da gecersiz ad varsayilana (Otomatik) doner', () {
+      expect(AppSettings.parse('{"hwdec":"yok"}').hwdec, HwDec.auto);
+      expect(AppSettings.parse('{"hwdec":5}').hwdec, HwDec.auto);
+      expect(AppSettings.parse('{"hwdec":null}').hwdec, HwDec.auto);
+      expect(HwDec.fromName(null), isNull);
+      expect(HwDec.fromName('yok'), isNull);
+    });
+
+    test('eski yazilim cozucu ayari hala yazilim olur; yeni ad ustun gelir', () {
+      expect(AppSettings.parse('{"softwareDecode":true}').hwdec, HwDec.software);
+      expect(AppSettings.parse('{"softwareDecode":true,"hwdec":"nvdec"}').hwdec, HwDec.copy);
+    });
+
+    test('gidis-donus tum guncel secenekler icin', () {
+      for (final h in HwDec.values) {
+        final r = AppSettings.parse(AppSettings(hwdec: h).encode());
+        expect(r.hwdec, h, reason: h.name);
+      }
+    });
+  });
+
+  group('cozucu satiri: secim ve gercek yan yana (Windows)', () {
+    test('secim verilmezse satir eskisi gibi (Android degismez)', () {
+      final l = statsLines({'hwdec-current': 'mediacodec', 'hwdec': 'auto-safe'});
+      expect(l, contains('Çözücü: mediacodec'));
+      expect(l.any((x) => x.contains('seçim')), isFalse);
+    });
+
+    test('NVDEC Copy secili, gercekte d3d11va-copy: ikisi de gorunur', () {
+      final l = statsLines(
+        {'hwdec-current': 'd3d11va-copy', 'hwdec': 'nvdec-copy'},
+        choice: HwDec.nvdecCopy.label,
+      );
+      expect(l, contains('Çözücü: d3d11va-copy (seçim: NVDEC Copy · mpv: nvdec-copy)'));
+    });
+
+    test('yazilim secili: "yazılım" ve mpv no', () {
+      final l = statsLines({'hwdec-current': 'no', 'hwdec': 'no'}, choice: HwDec.software.label);
+      expect(l, contains('Çözücü: yazılım (seçim: Yazılım · mpv: no)'));
+    });
+
+    test('ham deger okunamazsa yalnizca secim yazilir', () {
+      final l = statsLines({'hwdec-current': 'd3d11va-copy'}, choice: HwDec.auto.label);
+      expect(l, contains('Çözücü: d3d11va-copy (seçim: Otomatik)'));
+    });
+
+    test('ham hwdec ozelligi ayri bir sabit; Android listesine girmez', () {
+      expect(kHwdecRawProp, 'hwdec');
+      expect(kStatsProps, isNot(contains(kHwdecRawProp)));
     });
   });
 
@@ -277,7 +335,7 @@ void main() {
         subLang: 'tur',
         epgRefreshHours: 24,
         listRefreshHours: 0,
-        hwdec: HwDec.nvdec,
+        hwdec: HwDec.nvdecCopy,
         deinterlace: true,
         bufferProfile: BufferProfile.large,
         userAgent: 'X/1',

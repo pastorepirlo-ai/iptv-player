@@ -97,6 +97,35 @@ List<LiveCat> buildLazyFlatCats(
   ];
 }
 
+/// [cats] adetlerinin toplami; biri bile bilinmiyorsa (null) ya da liste bossa null.
+/// "Tum filmler/diziler" satirinin adedi icin.
+int? sumCatCounts(Iterable<LiveCat> cats) {
+  var sum = 0;
+  var any = false;
+  for (final c in cats) {
+    final n = c.count;
+    if (n == null) return null;
+    sum += n;
+    any = true;
+  }
+  return any ? sum : null;
+}
+
+/// "Tum filmler/diziler" yuklenirken liste en cok bu sikliktaki araliklarla
+/// yenilenir (her kategoride siralamak yuz binlerce kayitta arayuzu dondurur).
+const Duration kBulkApplyEvery = Duration(seconds: 2);
+
+/// Bir kategori yuklenince listenin hemen yenilenip yenilenmeyecegi. Tek
+/// kategoride ([bulk] false) hep; toplu yuklemede yalnizca [kBulkApplyEvery]
+/// gectiyse ya da yukleme bittiyse ([stillLoading] false).
+bool bulkApplyDue({
+  required bool bulk,
+  required bool stillLoading,
+  required DateTime now,
+  required DateTime last,
+}) =>
+    !bulk || !stillLoading || now.difference(last) >= kBulkApplyEvery;
+
 class _Acc {
   _Acc(this.key, this.name, this.order, this.first);
 

@@ -801,7 +801,7 @@ class _TroubleshootSection extends StatelessWidget {
 
   Future<void> _copy(BuildContext context, AppState app) async {
     final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: app.diagnosticReport()));
+    await Clipboard.setData(ClipboardData(text: await app.diagnosticReport()));
     messenger.showSnackBar(
       const SnackBar(
         content: Text('Rapor panoya kopyalandı. Adres ve şifre içermez.'),

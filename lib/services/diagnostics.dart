@@ -48,6 +48,9 @@ String buildDiagnosticReport({
   required List<PlayerErrorEntry> errors,
   int maxErrors = 20,
   int skippedUnsafe = 0,
+  String? hwdecRequested,
+  String? hwdecActive,
+  bool includeDecoder = false,
 }) {
   final b = StringBuffer()
     ..writeln('$kAppName tanılama raporu')
@@ -72,6 +75,21 @@ String buildDiagnosticReport({
         'bit akışı=${settings.passthrough}, ses aygıtı=${settings.audioDevice == null ? 'varsayılan' : 'seçili'}, '
         'özel mpv satırı=${_mpvLineCount(settings.mpvArgs)}, '
         'oynatma modu=${settings.playMode.name}');
+
+  if (includeDecoder) {
+    // mpv'nin ham `hwdec` degeri (istenen) ile `hwdec-current` (gercek); ikisi
+    // farkliysa secilen cozucu uygulanmamis demektir. Yalnizca cozucu adlari.
+    String dec(String? v) {
+      final t = (v ?? '').trim();
+      return t.isEmpty ? 'okunamadı' : _short(scrubUrls(t), 40);
+    }
+
+    final active = (hwdecActive ?? '').trim();
+    final shown = active.isEmpty
+        ? 'yok (yayın açık değil)'
+        : (active == 'no' ? 'yazılım' : dec(active));
+    b.writeln('Çözücü (mpv): istenen=${dec(hwdecRequested)}, gerçek=$shown');
+  }
 
   if (skippedUnsafe > 0) {
     b.writeln('Güvenlik: $skippedUnsafe yayın satırı izin verilmeyen adres türü '

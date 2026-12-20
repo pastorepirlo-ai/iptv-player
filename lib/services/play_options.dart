@@ -19,13 +19,15 @@ enum LiveFormat {
 
 /// Video cozucu. [auto] cihazin donanim cozucusu; [copy] donanim cozucu ama
 /// goruntu islemciye kopyalanir (bazi cihazlarda donma ve bozulmayi giderir);
-/// [software] yalnizca islemci. Son uc secenek yalnizca Windows'ta sunulur.
+/// [software] yalnizca islemci. [nvdecCopy] yalnizca Windows'ta sunulur.
+///
+/// v0.3.14: "D3D11VA" ve "NVIDIA NVDEC" secenekleri kaldirildi. Windows testinde
+/// (Faz W1/W1c) ikisi de bu uygulamanin goruntu yolunda (libmpv + ANGLE) sessizce
+/// yazilima dusuyordu; yani "donanim" gorunup islemciyi yoruyorlardi.
 enum HwDec {
   auto('Otomatik', 'Cihazın donanım çözücüsü', 'auto-safe'),
   copy('Uyumlu', 'Donanım çözücü, görüntü kopyalanarak (donma ve bozulmada dene)', 'auto-copy'),
   software('Yazılım', 'Yalnızca işlemci (güçlü cihaz gerekir)', 'no'),
-  d3d11('D3D11VA', 'Windows\'ta doğrudan D3D11VA çözücüsü', 'd3d11va', windowsOnly: true),
-  nvdec('NVIDIA NVDEC', 'Yalnızca NVIDIA ekran kartında', 'nvdec', windowsOnly: true),
   nvdecCopy('NVDEC Copy', 'NVIDIA, görüntü kopyalanarak (NVDEC sorun çıkarırsa)', 'nvdec-copy',
       windowsOnly: true);
 
@@ -47,6 +49,20 @@ enum HwDec {
   /// Bu platformda sunulan secenekler.
   static List<HwDec> choices({required bool windows}) =>
       [for (final h in values) if (windows || !h.windowsOnly) h];
+
+  /// Kaldirilan eski secenekler ([name] -> yerine gecen). Kayitli ayarda bunlar
+  /// varsa donanim cozucu korunsun diye "Uyumlu"ya tasinir.
+  static const Map<String, HwDec> removed = {'d3d11': HwDec.copy, 'nvdec': HwDec.copy};
+
+  /// Kayitli ada karsilik gelen secenek; bilinmiyorsa null. Kaldirilmis eski
+  /// adlar [removed] ile yerine gecenine cevrilir.
+  static HwDec? fromName(Object? name) {
+    if (name is! String) return null;
+    for (final h in values) {
+      if (h.name == name) return h;
+    }
+    return removed[name];
+  }
 }
 
 /// Takilma bekcisi secenekleri (saniye; 0 kapali).
@@ -368,7 +384,10 @@ String formatSpeed(double v) {
 
 /// mpv'den okunan istatistik ozelliklerinin gosterilecek satirlari.
 /// [p] anahtarlari mpv ozellik adlaridir; eksik ya da bos olanlar atlanir.
-List<String> statsLines(Map<String, String> p) {
+/// [choice] verilirse (yalnizca Windows) cozucu satirina kullanicinin secimi ve
+/// mpv'nin ham `hwdec` degeri eklenir; boylece secilen ile gercekte kullanilan
+/// yan yana gorunur.
+List<String> statsLines(Map<String, String> p, {String? choice}) {
   String? v(String k) {
     final s = p[k];
     if (s == null) return null;
@@ -408,7 +427,13 @@ List<String> statsLines(Map<String, String> p) {
   if (vb != null) out.add('Görüntü hızı: $vb');
 
   final hw = v('hwdec-current');
-  out.add('Çözücü: ${hw == null || hw == 'no' ? 'yazılım' : hw}');
+  final hwName = hw == null || hw == 'no' ? 'yazılım' : hw;
+  final raw = v(kHwdecRawProp);
+  final side = [
+    if (choice != null) 'seçim: $choice',
+    if (choice != null && raw != null) 'mpv: $raw',
+  ];
+  out.add('Çözücü: $hwName${side.isEmpty ? '' : ' (${side.join(' · ')})'}');
 
   final ac = v('audio-codec-name');
   final ab = bitrate('audio-bitrate');
@@ -458,6 +483,10 @@ String mibLabel(String raw) {
   final mib = n / (1024 * 1024);
   return mib >= 10 ? '${mib.round()} MiB' : '${mib.toStringAsFixed(1)} MiB';
 }
+
+/// mpv'nin ham `hwdec` ozelligi (istenen cozucu). `hwdec-current` ise gercekte
+/// kullanilandir. Yalnizca Windows'ta okunur ve gosterilir.
+const String kHwdecRawProp = 'hwdec';
 
 /// [statsLines] icin okunacak mpv ozellikleri.
 const List<String> kStatsProps = [

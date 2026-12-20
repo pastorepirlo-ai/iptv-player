@@ -310,8 +310,7 @@ class AppSettings {
             LiveFormat.values.where((t) => t.name == fmt).firstOrNull ?? d.liveFormat,
         epgShiftHours:
             _clampInt(j['epgShiftHours'], kMinEpgShift, kMaxEpgShift, d.epgShiftHours),
-        hwdec: HwDec.values.where((t) => t.name == hw).firstOrNull ??
-            (legacySw == true ? HwDec.software : d.hwdec),
+        hwdec: HwDec.fromName(hw) ?? (legacySw == true ? HwDec.software : d.hwdec),
         deinterlace: di is bool ? di : d.deinterlace,
         audioLang: validLang(j['audioLang']),
         subLang: validLang(j['subLang']),

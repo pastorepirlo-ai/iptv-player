@@ -47,6 +47,10 @@ const String kContinue = '__continue__';
 /// [AppState.category]'de tutulur).
 const String kCats = '__cats__';
 
+/// Film ve dizide "Tüm filmler" / "Tüm diziler": saglayicinin butun kategorileri
+/// birlikte. Secilince [AppState.country] [kCats], [AppState.category] bu deger olur.
+const String kAllLazy = '__alllazy__';
+
 /// Kategori satiri. [count] null ise henuz yuklenmedigi icin bilinmiyor.
 class CountEntry {
   const CountEntry(this.name, this.count);
@@ -944,18 +948,27 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Panoya kopyalanan tani raporu. Adres, kullanici adi ve sifre icermez.
-  String diagnosticReport() => buildDiagnosticReport(
-        version: kAppVersion,
-        build: kAppBuild,
-        platform: Platform.isWindows
-            ? 'Windows'
-            : (Platform.isAndroid ? 'Android' : Platform.operatingSystem),
-        osVersion: Platform.operatingSystemVersion,
-        sourceTypes: [for (final s in sources) s.type.name],
-        settings: settings,
-        errors: playerErrors,
-        skippedUnsafe: skippedUnsafe,
-      );
+  /// Windows'ta ayrica mpv'nin ham `hwdec` (istenen) ve `hwdec-current` (gercek)
+  /// degerleri yazilir: secilen cozucunun gercekten uygulanip uygulanmadigini
+  /// gosterir. Android'de rapor degismez.
+  Future<String> diagnosticReport() async {
+    final withDecoder = Platform.isWindows;
+    return buildDiagnosticReport(
+      version: kAppVersion,
+      build: kAppBuild,
+      platform: Platform.isWindows
+          ? 'Windows'
+          : (Platform.isAndroid ? 'Android' : Platform.operatingSystem),
+      osVersion: Platform.operatingSystemVersion,
+      sourceTypes: [for (final s in sources) s.type.name],
+      settings: settings,
+      errors: playerErrors,
+      skippedUnsafe: skippedUnsafe,
+      includeDecoder: withDecoder,
+      hwdecRequested: withDecoder ? await _getStr(kHwdecRawProp) : null,
+      hwdecActive: withDecoder ? await _getStr('hwdec-current') : null,
+    );
+  }
 
   // --------------------------------------------------------------- Yedekleme
 
@@ -1194,7 +1207,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       category = kAll;
     }
     // Secili saglayici kategorisi artik yoksa (gizlendi, liste degisti) "tumu".
-    if (country == kCats && !liveCats.any((e) => e.key == category)) {
+    if (country == kCats &&
+        !(lazySection && category == kAllLazy) &&
+        !liveCats.any((e) => e.key == category)) {
       country = kAll;
       category = kAll;
     }
@@ -1223,7 +1238,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     } else if (country == kContinue) {
       it = continueItems;
     } else if (country == kCats) {
-      it = inSection.where((c) => liveCatKey(c) == category);
+      // "Tum filmler/diziler": o ana kadar yuklenen butun (gizli olmayan) icerik.
+      it = category == kAllLazy
+          ? inSection
+          : inSection.where((c) => liveCatKey(c) == category);
     } else {
       it = inSection;
       if (country != kAll) it = it.where((c) => c.country == country);
@@ -1323,7 +1341,31 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Film/dizi kategorisi secilince icerigini sunucudan alir.
+  bool _bulkRunning = false;
+
+  /// Film ya da dizide "Tum filmler/diziler" secili mi.
+  bool get allLazySelected =>
+      lazySection && country == kCats && category == kAllLazy;
+
+  /// "Tum filmler/diziler" icin yuklenen ve toplam (gizli olmayan) kategori sayisi.
+  (int, int) get allLazyProgress {
+    var total = 0;
+    var loaded = 0;
+    for (final c in _lazyCats[section] ?? const <LazyCat>[]) {
+      if (_isHiddenLazy(c)) continue;
+      total++;
+      if (_loadedCats.contains(c.key)) loaded++;
+    }
+    return (loaded, total);
+  }
+
+  /// "Tum filmler/diziler" satirindaki adet; kategori adetlerinin biri bile
+  /// bilinmiyorsa null.
+  int? get allLazyCount => sumCatCounts(liveCats);
+
+  /// Film/dizi kategorisi secilince icerigini sunucudan alir. "Tum filmler/diziler"
+  /// seciliyse butun kategoriler sirayla, ayni anda en fazla 3 istekle yuklenir;
+  /// kullanici baska bir yere gecerse kalan kategoriler yuklenmez.
   Future<void> _ensureLoaded() async {
     unawaited(_ensureCounts());
     if (!lazySection ||
@@ -1334,10 +1376,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     final type = section;
+    final bulk = allLazySelected;
+    if (bulk && _bulkRunning) return;
     final targets = (_lazyCats[type] ?? const <LazyCat>[])
-        .where((c) => country == kCats
-            ? c.flatKey == category
-            : c.country == country && (category == kAll || c.group == category))
+        .where((c) => bulk
+            ? true
+            : country == kCats
+                ? c.flatKey == category
+                : c.country == country && (category == kAll || c.group == category))
         .where((c) =>
             !_loadedCats.contains(c.key) && !_loadingCats.contains(c.key))
         .where((c) => !_isHiddenLazy(c))
@@ -1351,7 +1397,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _loadingCats.add(c.key);
     }
     catLoading = true;
+    if (bulk) _bulkRunning = true;
     notifyListeners();
+
+    var lastApply = DateTime.fromMillisecondsSinceEpoch(0);
 
     Future<void> one(LazyCat c) async {
       try {
@@ -1367,16 +1416,43 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _loadingCats.remove(c.key);
         if (active?.id == sid) {
           catLoading = _loadingCats.isNotEmpty;
-          _applyFilter();
-          notifyListeners();
+          final now = DateTime.now();
+          // Toplu yuklemede liste her kategoride degil, arada bir yenilenir.
+          if (bulkApplyDue(
+            bulk: bulk,
+            stillLoading: catLoading,
+            now: now,
+            last: lastApply,
+          )) {
+            lastApply = now;
+            _applyFilter();
+            notifyListeners();
+          }
         }
       }
     }
 
-    // Ayni anda en fazla 3 istek.
-    for (var i = 0; i < targets.length; i += 3) {
-      if (active?.id != sid) return;
-      await Future.wait([for (final c in targets.skip(i).take(3)) one(c)]);
+    try {
+      // Ayni anda en fazla 3 istek.
+      for (var i = 0; i < targets.length; i += 3) {
+        if (active?.id != sid) return;
+        if (bulk && !allLazySelected) break;
+        await Future.wait([for (final c in targets.skip(i).take(3)) one(c)]);
+      }
+    } finally {
+      if (bulk) _bulkRunning = false;
+      if (active?.id == sid) {
+        // Baslamamis (iptal edilen) kategoriler sonra yeniden yuklenebilsin.
+        var left = false;
+        for (final c in targets) {
+          if (_loadingCats.remove(c.key)) left = true;
+        }
+        if (left) {
+          catLoading = _loadingCats.isNotEmpty;
+          _applyFilter();
+          notifyListeners();
+        }
+      }
     }
   }
 
@@ -1435,6 +1511,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (country == kContinue) return 'Devam eden $what';
     if (country == kAll) return 'Tüm $what';
     if (country == kCats) {
+      if (lazySection && category == kAllLazy) {
+        final (loaded, total) = allLazyProgress;
+        return catLoading && total > 0
+            ? 'Tüm $what ($loaded/$total kategori yüklendi)'
+            : 'Tüm $what';
+      }
       for (final e in liveCats) {
         if (e.key == category) return e.name;
       }
@@ -2306,12 +2388,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Oynatici istatistikleri (mpv ozellikleri). Okunamayan ozellikler atlanir.
   Future<Map<String, String>> readStats() async {
     final out = <String, String>{};
-    for (final k in kStatsProps) {
+    for (final k in [...kStatsProps, if (Platform.isWindows) kHwdecRawProp]) {
       final v = await _getStr(k);
       if (v != null && v.isNotEmpty) out[k] = v;
     }
     return out;
   }
+
+  /// Istatistik satirinda secimin yaninda gosterilecek ad (yalnizca Windows).
+  String? get decoderChoiceLabel => Platform.isWindows ? settings.hwdec.label : null;
 
   bool isWatched(Channel c) => _watched.contains(c.key);
 

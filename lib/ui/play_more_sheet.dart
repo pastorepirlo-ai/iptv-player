@@ -111,7 +111,7 @@ class _StatsPanelState extends State<StatsPanel> {
       final stats = await app.readStats();
       if (mounted) {
         setState(() => _lines = [
-              ...statsLines(stats),
+              ...statsLines(stats, choice: app.decoderChoiceLabel),
               reliabilityLine(app.stallCount, app.reconnectCount),
               app.modeStatsLine,
               app.guardStatsLine,

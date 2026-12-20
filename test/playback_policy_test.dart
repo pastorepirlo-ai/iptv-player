@@ -196,12 +196,11 @@ void main() {
     });
 
     test('Windows ozel cozucu: once o, sonra uyumlu, sonra yazilim', () {
-      expect(hwLadder(HwDec.nvdec, windows: true), ['nvdec', 'auto-copy', 'no']);
-      expect(hwLadder(HwDec.d3d11, windows: true), ['d3d11va', 'auto-copy', 'no']);
+      expect(hwLadder(HwDec.nvdecCopy, windows: true), ['nvdec-copy', 'auto-copy', 'no']);
     });
 
     test('Windows ozel cozucu Android\'de otomatiğe duser', () {
-      expect(hwLadder(HwDec.nvdec, windows: false), ['auto-safe', 'auto-copy', 'no']);
+      expect(hwLadder(HwDec.nvdecCopy, windows: false), ['auto-safe', 'auto-copy', 'no']);
     });
 
     test('hwAt sinir disi kademeyi kirpar', () {

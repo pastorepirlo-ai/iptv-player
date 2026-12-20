@@ -23,6 +23,76 @@ http.Response _json(Object body) => http.Response(jsonEncode(body), 200,
     headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  group('Tüm filmler / Tüm diziler: sumCatCounts ve bulkApplyDue', () {
+    test('adetlerin toplami', () {
+      expect(sumCatCounts(const [LiveCat('a', 'A', 3), LiveCat('b', 'B', 0), LiveCat('c', 'C', 7)]), 10);
+    });
+
+    test('biri bile bilinmiyorsa ya da liste bossa null', () {
+      expect(sumCatCounts(const [LiveCat('a', 'A', 3), LiveCat('b', 'B', null)]), isNull);
+      expect(sumCatCounts(const <LiveCat>[]), isNull);
+    });
+
+    test('sunucu sayilari varsa yuklenmemis kategoriler de toplama girer', () {
+      final cats = [_lc('1', 0, name: 'A'), _lc('2', 1, name: 'B'), _lc('3', 2, name: 'C')];
+      final out = buildLazyFlatCats(
+        cats,
+        loaded: const {},
+        counts: const {},
+        hidden: (_) => false,
+        totals: const {'1': 100, '2': 250, '3': 5},
+      );
+      expect(sumCatCounts(out), 355);
+    });
+
+    test('gizli kategori toplama girmez', () {
+      final cats = [_lc('1', 0, name: 'A'), _lc('2', 1, name: 'B')];
+      final out = buildLazyFlatCats(
+        cats,
+        loaded: const {},
+        counts: const {},
+        hidden: (c) => c.id == '2',
+        totals: const {'1': 100, '2': 250},
+      );
+      expect(sumCatCounts(out), 100);
+    });
+
+    test('sunucu sayisi yoksa yuklenmemisler bilinmez: toplam yok', () {
+      final cats = [_lc('1', 0, name: 'A'), _lc('2', 1, name: 'B')];
+      final out = buildLazyFlatCats(
+        cats,
+        loaded: const {'movie:1'},
+        counts: const {'id:1': 4},
+        hidden: (_) => false,
+      );
+      expect(sumCatCounts(out), isNull);
+    });
+
+    test('tek kategoride liste hemen yenilenir', () {
+      final t = DateTime(2026, 12, 20, 10);
+      expect(bulkApplyDue(bulk: false, stillLoading: true, now: t, last: t), isTrue);
+    });
+
+    test('toplu yuklemede en gec 2 saniyede bir yenilenir', () {
+      final t = DateTime(2026, 12, 20, 10);
+      expect(
+        bulkApplyDue(
+            bulk: true, stillLoading: true, now: t.add(const Duration(milliseconds: 1999)), last: t),
+        isFalse,
+      );
+      expect(
+        bulkApplyDue(
+            bulk: true, stillLoading: true, now: t.add(const Duration(seconds: 2)), last: t),
+        isTrue,
+      );
+    });
+
+    test('toplu yukleme bitince son kategoride hemen yenilenir', () {
+      final t = DateTime(2026, 12, 20, 10);
+      expect(bulkApplyDue(bulk: true, stillLoading: false, now: t, last: t), isTrue);
+    });
+  });
+
   group('buildLazyFlatCats', () {
     test('saglayici sirasi ve tam adlar, ulkeye bolunmez', () {
       final cats = [

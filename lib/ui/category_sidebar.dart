@@ -230,7 +230,6 @@ class _CategorySidebarState extends State<CategorySidebar> {
           ],
         ),
       ),
-      // Film ve dizide "tumu" yok: yuz binlerce kayit tek seferde yuklenmez.
       if (live)
         _row(
           context: context,
@@ -239,6 +238,17 @@ class _CategorySidebarState extends State<CategorySidebar> {
           count: app.sectionCount,
           selected: app.country == kAll,
           onTap: () => _pick(app, kAll),
+        )
+      else if (app.lazySection)
+        // Butun kategoriler arka planda 3'er 3'er yuklenir (yuz binlerce kayit
+        // tek istekle alinmaz); yuklendikce liste dolar.
+        _row(
+          context: context,
+          icon: Icons.apps,
+          label: app.section == ContentType.movie ? 'Tüm filmler' : 'Tüm diziler',
+          count: app.allLazyCount,
+          selected: app.allLazySelected,
+          onTap: () => _pick(app, kCats, kAllLazy),
         ),
     ];
     final empty = cats.isEmpty;

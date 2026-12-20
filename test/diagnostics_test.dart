@@ -62,6 +62,61 @@ void main() {
       expect(build(const []).contains('Güvenlik:'), isFalse);
     });
 
+    test('Windows: istenen ve gercek cozucu rapora yazilir', () {
+      final r = buildDiagnosticReport(
+        version: '0.3.14',
+        build: 21,
+        platform: 'Windows',
+        osVersion: 'Windows 11',
+        sourceTypes: const [],
+        settings: const AppSettings(),
+        errors: const [],
+        includeDecoder: true,
+        hwdecRequested: 'nvdec-copy',
+        hwdecActive: 'd3d11va-copy',
+      );
+      expect(r, contains('Çözücü (mpv): istenen=nvdec-copy, gerçek=d3d11va-copy'));
+    });
+
+    test('cozucu satiri: yayin yok, yazilim ve okunamayan deger', () {
+      String line({String? req, String? act}) => buildDiagnosticReport(
+            version: '0.3.14',
+            build: 21,
+            platform: 'Windows',
+            osVersion: 'x',
+            sourceTypes: const [],
+            settings: const AppSettings(),
+            errors: const [],
+            includeDecoder: true,
+            hwdecRequested: req,
+            hwdecActive: act,
+          ).split('\n').firstWhere((l) => l.startsWith('Çözücü (mpv)'));
+      expect(line(req: 'auto-safe', act: ''), 'Çözücü (mpv): istenen=auto-safe, gerçek=yok (yayın açık değil)');
+      expect(line(req: 'no', act: 'no'), 'Çözücü (mpv): istenen=no, gerçek=yazılım');
+      expect(line(), 'Çözücü (mpv): istenen=okunamadı, gerçek=yok (yayın açık değil)');
+    });
+
+    test('Android raporu degismez: cozucu satiri yok', () {
+      expect(build(const []).contains('Çözücü (mpv)'), isFalse);
+    });
+
+    test('cozucu satirindaki adres benzeri metin temizlenir', () {
+      final r = buildDiagnosticReport(
+        version: '0.3.14',
+        build: 21,
+        platform: 'Windows',
+        osVersion: 'x',
+        sourceTypes: const [],
+        settings: const AppSettings(),
+        errors: const [],
+        includeDecoder: true,
+        hwdecRequested: 'http://sunucu.example/live/kullanici/sifre',
+        hwdecActive: 'd3d11va-copy',
+      );
+      expect(r.contains('sifre'), isFalse);
+      expect(r.contains('kullanici'), isFalse);
+    });
+
     test('liste kimligi raporda gorunmez', () {
       expect(build(const []).contains('gizli-id'), isFalse);
     });
