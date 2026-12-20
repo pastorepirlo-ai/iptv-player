@@ -8,6 +8,11 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.18', '2026-12-21', [
+    'Görüntü keskinliği: video ekrana büyütülürken Flutter\'ın en düşük kaliteli (bulanık) ölçeklemesi kullanılıyordu; '
+        'sağlayıcının yayını aynı olsa da başka uygulamalara göre yumuşak görünebiliyordu. Artık yüksek kaliteli '
+        '(bikübik) ölçekleme kullanılıyor. Yayına, çözücüye ve ses ayarlarına dokunulmadı.',
+  ]),
   ChangelogEntry('0.3.17', '2026-12-21', [
     'Kasma (kare kaybı) algılama: yayın akarken kareler çok atlanıyor ve tamponda veri varsa, sorun ağda değil '
         'bu cihazın görüntüyü çözmesindedir. Uygulama bunu istatistik kutusunda ("Kasma: ...") ve takılma '

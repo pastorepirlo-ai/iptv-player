@@ -259,6 +259,9 @@ class _PlayerViewState extends State<PlayerView> {
                       controller: app.video,
                       controls: NoVideoControls,
                       fit: fitOf(app.scaleMode),
+                      // Varsayilan FilterQuality.low (bulanik); video ekrana buyutulurken
+                      // bikubik ornekleme daha keskin sonuc verir.
+                      filterQuality: FilterQuality.high,
                       aspectRatio: aspectOf(app.scaleMode),
                       // Altyazi boyutu ekran genisligine gore (telefonda 32 px cok buyuk).
                       subtitleViewConfiguration: SubtitleViewConfiguration(
