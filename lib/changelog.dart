@@ -9,10 +9,9 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry('0.3.20', '2026-12-21', [
-    'Windows: kanal ya da kategori değişirken oluşan kasma ve uygulamadan atılma ihtimaline karşı iki önlem: '
-        '(1) 0.3.19\'daki "görüntüyü ekran boyutunda çiz" özelliği artık varsayılan kapalı ve Ayarlar → Oynatıcı\'da '
-        '"deneysel" bir anahtar. (2) Görüntü kalitesi bir kez tekrar "Varsayılan" yapıldı; "Kalite" seçeneği ağır '
-        'bir ölçekleyici kullanıyor. İkisini de isteyen Ayarlar\'dan açabilir.',
+    'Windows: kanal ya da kategori değişirken oluşan kasma ve uygulamadan atılma ihtimaline karşı, 0.3.19\'daki '
+        '"görüntüyü ekran boyutunda çiz" özelliği artık varsayılan kapalı ve Ayarlar → Oynatıcı\'da "deneysel" bir '
+        'anahtar. Görüntü kalitesi ayarına ve yayının kendisine dokunulmadı; sağlayıcının verdiği kalite aynen oynar.',
     'Kanaldan kanala hızlı geçişte ara kanallar artık hiç açılmıyor; son seçilen kanal yarım saniyeden kısa '
         'bir beklemeyle açılır. Çözücüyü ve bağlantıyı boşuna aç-kapa yapmamak için (atılma ihtimaline karşı).',
   ]),

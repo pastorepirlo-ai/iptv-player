@@ -80,33 +80,10 @@ Future<void> _renderQualityHigh(MigrationContext ctx) async {
   await ctx.prefs.setString('app_settings', jsonEncode(j));
 }
 
-/// Saf yardimci: kayitli ayar haritasinda goruntu kalitesini "Varsayilan" yapar.
-bool setRenderQualityStandard(Map<String, dynamic> j) {
-  final q = j['renderQuality'];
-  if (q == null || q == RenderQuality.standard.name) return false;
-  j['renderQuality'] = RenderQuality.standard.name;
-  return true;
-}
-
-/// Surum 5: Windows'ta goruntu kalitesi tekrar "Varsayilan" olur. Surum 4'un
-/// "Kalite" secimi agir golgelendiriciler (ewa_lanczossharp) kullanir; kanal
-/// degisince kasmaya yol acabilecegi icin kaldirildi. Isteyen Ayarlar'dan
-/// yeniden "Kalite"yi secebilir (adim tekrar calismaz).
-Future<void> _renderQualityStandard(MigrationContext ctx) async {
-  if (!Platform.isWindows) return;
-  final raw = ctx.prefs.getString('app_settings');
-  if (raw == null || raw.isEmpty) return;
-  final d = jsonDecode(raw);
-  if (d is! Map<String, dynamic>) return;
-  if (!setRenderQualityStandard(d)) return;
-  await ctx.prefs.setString('app_settings', jsonEncode(d));
-}
-
 /// Bugunku adimlar.
 final List<Migration> kMigrations = <Migration>[
   Migration(3, 'liste-yenileme-kapali', _listRefreshOff),
   Migration(4, 'goruntu-kalitesi-yuksek', _renderQualityHigh),
-  Migration(5, 'goruntu-kalitesi-varsayilan', _renderQualityStandard),
 ];
 
 int schemaTarget([List<Migration>? steps]) {

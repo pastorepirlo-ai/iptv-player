@@ -198,34 +198,11 @@ void main() {
       final ctx = await _ctx({
         'app_settings': jsonEncode({'renderQuality': 'standard', 'epgRefreshHours': 3}),
       });
-      final upTo4 = kMigrations.where((m) => m.to <= 4).toList();
-      expect(await runMigrations(ctx, steps: upTo4), isNull);
+      expect(await runMigrations(ctx), isNull);
       final j = jsonDecode(ctx.prefs.getString('app_settings')!) as Map<String, dynamic>;
       expect(j['renderQuality'], Platform.isWindows ? 'high' : 'standard');
       expect(j['epgRefreshHours'], 3);
       expect(ctx.prefs.getInt(kSchemaKey), 4);
-    });
-  });
-
-  group('surum 5: goruntu kalitesi tekrar varsayilan', () {
-    test('setRenderQualityStandard: Kalite ise Varsayilan yapar', () {
-      final a = <String, dynamic>{'renderQuality': 'high', 'x': 1};
-      expect(setRenderQualityStandard(a), isTrue);
-      expect(a['renderQuality'], 'standard');
-      expect(a['x'], 1);
-      expect(setRenderQualityStandard(a), isFalse);
-      expect(setRenderQualityStandard(<String, dynamic>{}), isFalse);
-    });
-
-    test('tum adimlar sonunda: Windows Varsayilan, diger konaklar degismez', () async {
-      final ctx = await _ctx({
-        'app_settings': jsonEncode({'renderQuality': 'high', 'epgRefreshHours': 3}),
-      });
-      expect(await runMigrations(ctx), isNull);
-      final j = jsonDecode(ctx.prefs.getString('app_settings')!) as Map<String, dynamic>;
-      expect(j['renderQuality'], Platform.isWindows ? 'standard' : 'high');
-      expect(j['epgRefreshHours'], 3);
-      expect(ctx.prefs.getInt(kSchemaKey), 5);
     });
   });
 }
