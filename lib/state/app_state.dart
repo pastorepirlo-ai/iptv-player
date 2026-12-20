@@ -12,6 +12,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../models.dart';
+import '../services/antifreeze.dart';
 import '../services/app_settings.dart';
 import '../services/backup.dart';
 import '../services/country.dart';
@@ -168,6 +169,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   int _offlineWaits = 0;
   DateTime? _hiddenAt;
 
+  /// Otomatik takilma korumasi (kullaniciya ayar sunulmaz).
+  final VideoFreezeDetector _vfd = VideoFreezeDetector();
+  final RecoveryBudget _budget = RecoveryBudget();
+  ProbeState probeState = ProbeState.unknown;
+  DateTime _playStartedAt = DateTime.now();
+  DateTime? _bufferingSince;
+  double? _cacheBase;
+  int _probeTick = 0;
+  bool _probing = false;
+  bool _gaveUpUnstable = false;
+  DateTime? _videoReloadAt;
+  int bufferWaits = 0;
+
   /// Kayitli ses aygiti bir kez uygulanir (liste gec dolabilir).
   bool _deviceApplied = false;
   StreamSubscription<List<AudioDevice>>? _devSub;
@@ -249,6 +263,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       settings,
     );
 
+    _applyLearnedDecoder();
     _errSub = player.stream.error.listen(_onPlayerError);
     _devSub = player.stream.audioDevices.listen((list) {
       _applySavedDevice(list);
@@ -261,12 +276,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _lastPos = p;
         _lastAdvance = DateTime.now();
         _advancedOnce = true;
+        _bufferingSince = null;
+        _cacheBase = null;
       }
     });
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
     _playSub = player.stream.playing.listen((p) {
       // Duraklatmadan donunce bekleme suresi yeniden baslar.
       if (p) _lastAdvance = DateTime.now();
+      _vfd.reset();
+      _bufferingSince = null;
+      _cacheBase = null;
       if (p && playerError != null) {
         playerError = null;
         notifyListeners();
@@ -279,7 +299,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (current?.type == ContentType.live) {
         _logPlayerError('Yayın kesildi');
         _noteTrouble(DateTime.now());
-        _scheduleReconnect();
+        if (!_scheduleReconnect()) _giveUp();
         return;
       }
       if (settings.autoPlayNext && current?.type == ContentType.series) zap(1);
@@ -584,6 +604,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (old.hwdec != now.hwdec) {
       _hwLevel = 0;
       _decoderFreezes.clear();
+      unawaited(_storage.saveHwLearn(null));
       await _setStr('hwdec', now.hwdec.valueFor(windows: Platform.isWindows));
     }
     if (old.ffReconnect != now.ffReconnect) {
@@ -667,7 +688,30 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (_hwLevel == 0) return;
     _hwLevel = 0;
     _decoderFreezes.clear();
+    unawaited(_storage.saveHwLearn(null));
     await _setStr('hwdec', settings.hwdec.valueFor(windows: Platform.isWindows));
+  }
+
+  /// Bu cihazda daha once cozucu takilmasi yuzunden dusulen kademeyi (14 gun
+  /// gecerli) baslangicta uygular; yeni oturum ayni takilmayi tekrar yasamasin.
+  void _applyLearnedDecoder() {
+    final ladder = hwLadder(settings.hwdec, windows: Platform.isWindows);
+    final lvl = decodeHwLearn(
+      _storage.hwLearn,
+      hwdecName: settings.hwdec.name,
+      ladderLen: ladder.length,
+      now: DateTime.now(),
+    );
+    if (lvl <= 0) return;
+    _hwLevel = lvl;
+    unawaited(_setStr('hwdec', hwAt(ladder, lvl)));
+  }
+
+  /// Cozucu yedek kademesini ogrenilmis olarak kaydeder (ayar sifirlaninca silinir).
+  void _saveHwLearn() {
+    unawaited(_storage.saveHwLearn(_hwLevel > 0
+        ? encodeHwLearn(settings.hwdec.name, _hwLevel, DateTime.now())
+        : null));
   }
 
   // ----------------------------------------------------------- Yasam dongusu
@@ -676,6 +720,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _hiddenAt ??= DateTime.now();
+      _vfd.reset();
     } else if (state == AppLifecycleState.resumed) {
       final at = _hiddenAt;
       _hiddenAt = null;
@@ -686,6 +731,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void _onResumed(Duration away) {
     // Uyku ya da arka plan suresi takilma sayilmasin.
     _lastAdvance = DateTime.now();
+    _vfd.reset();
+    _bufferingSince = null;
+    _cacheBase = null;
     final c = current;
     if (c == null || c.type != ContentType.live) return;
     if (shouldRefreshOnResume(
@@ -787,7 +835,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       delta: delta,
       cacheEndSec: end,
     );
-    if (t != null) await player.seek(t);
+    if (t != null) {
+      _vfd.reset();
+      _lastAdvance = DateTime.now();
+      await player.seek(t);
+    }
   }
 
   /// Acilista otomatik acilacak listeyi belirler (null: kaldirir).
@@ -1687,6 +1739,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Onceki film/bolumun kaldigi yeri, yeni yayina gecmeden once kaydet.
     if (current?.key != c.key) _flushProgress(markWatched: true);
     if (!auto && !alt) {
+      _budget.clear();
+      _gaveUpUnstable = false;
+      _videoReloadAt = null;
       _reconnectUsed = 0;
       _offlineWaits = 0;
       _reconnectTimer?.cancel();
@@ -1698,7 +1753,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _triedAlt = alt;
     _lastPos = Duration.zero;
     _lastAdvance = DateTime.now();
+    _playStartedAt = _lastAdvance;
     _advancedOnce = false;
+    _vfd.reset();
+    _bufferingSince = null;
+    _cacheBase = null;
     if (!alt && !auto) _touchRecent(c);
     notifyListeners();
     final url = chooseStreamUrl(
@@ -1772,7 +1831,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (_scheduleReconnect()) return;
     reconnecting = false;
     reconnectWaiting = false;
-    playerError = 'Yayın açılamadı';
+    playerError = _gaveUpUnstable ? kUnstableMessage : 'Yayın açılamadı';
     notifyListeners();
   }
 
@@ -1789,6 +1848,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           max: _eff.reconnectTries,
         )) {
       return false;
+    }
+    // Yeni bir kesinti basliyorsa kayan penceredeki kesinti sayisina bakilir:
+    // kanal sik sik kopuyorsa durmadan yeniden baslatilmaz.
+    if (_reconnectUsed == 0) {
+      final now = DateTime.now();
+      if (!_budget.canRecover(now)) {
+        _gaveUpUnstable = true;
+        return false;
+      }
+      _budget.record(now);
     }
     _reconnectUsed++;
     reconnecting = true;
@@ -1864,16 +1933,33 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Canli yayinda konum gecerli takilma suresi kadar ilerlemiyorsa (baglanti
-  /// sessizce takildi ya da cozucu dondu) sebebini siniflandirip yayini yeniden
-  /// baglar. Kullanici yayini duraklattiysa karismaz.
+  /// Istatistik kutusu icin koruma satiri.
+  String get guardStatsLine => guardLine(
+        probe: probeState,
+        recoveries: _budget.used(DateTime.now()),
+        waits: bufferWaits,
+        unstable: _gaveUpUnstable,
+      );
+
+  /// Canli yayin bekcisi (2 sn'de bir). Hepsi otomatiktir:
+  /// - konum ilerlemiyorsa: once SEBEBE bakar (tamponlama mi, ag mi, cozucu mu);
+  ///   veri geliyorsa bekler, yalnizca gercek takilmada yeniden baglanir;
+  /// - konum ilerliyorsa: goruntu de ilerliyor mu (ses suruyor, goruntu donuk mu)?
+  /// Kullanici duraklattiysa ya da uygulama arka plandaysa karismaz.
   void _checkStall() {
     _tickAdaptive();
     final c = current;
     if (c == null || c.type != ContentType.live) return;
+    if (_hiddenAt != null) return; // arka planda goruntu yuzeyi durur: alarm verme
     if (!settings.autoReconnect || reconnectWaiting || _handlingStall) return;
     if (!player.state.playing || playerError != null) return;
-    final idle = DateTime.now().difference(_lastAdvance);
+    final now = DateTime.now();
+    final idle = now.difference(_lastAdvance);
+    if (idle >= const Duration(seconds: 3)) {
+      unawaited(_noteCacheBase());
+    } else {
+      _probeVideo(c);
+    }
     if (!isStalled(
       idle: idle,
       seconds: _eff.stallSeconds,
@@ -1881,43 +1967,144 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     )) {
       return;
     }
-    stallCount++;
-    _lastAdvance = DateTime.now(); // ayni takilma icin tekrar tetiklenmesin
+    _lastAdvance = now; // ayni takilma icin tekrar tetiklenmesin
     _handlingStall = true;
     unawaited(_handleStall(c, idle).whenComplete(() {
       _handlingStall = false;
     }));
   }
 
+  /// Takilma penceresinin basinda tampon bitis zamanini not eder (buyuyor mu?).
+  Future<void> _noteCacheBase() async {
+    if (_cacheBase != null) return;
+    final v = double.tryParse(await _getStr('demuxer-cache-time') ?? '');
+    _cacheBase ??= v;
+  }
+
   Future<void> _handleStall(Channel c, Duration idle) async {
-    // Sebep: veri gelmiyor (ag) mu, veri var ama oynatma ilerlemiyor (cozucu) mu?
     final pfc = (await _getStr('paused-for-cache')) == 'yes';
     final cache = double.tryParse(await _getStr('demuxer-cache-duration') ?? '');
-    final cause = classifyStall(pausedForCache: pfc, cacheSecs: cache);
-    _logPlayerError('Yayın takıldı (${idle.inSeconds} sn, ${cause.label})');
+    final cacheNow = double.tryParse(await _getStr('demuxer-cache-time') ?? '');
+    if (current?.key != c.key) return; // bu sirada kanal degisti
     final now = DateTime.now();
-    if (cause == FreezeCause.decoder) {
-      _decoderFreezes
-        ..add(now)
-        ..removeWhere((t) => now.difference(t) > const Duration(minutes: 10));
-      final ladder = hwLadder(settings.hwdec, windows: Platform.isWindows);
-      if (_hwLevel < ladder.length - 1 && shouldEscalateDecoder(_decoderFreezes, now)) {
-        _hwLevel++;
-        _decoderFreezes.clear();
-        final v = hwAt(ladder, _hwLevel);
-        await _setStr('hwdec', v);
-        _logPlayerError('Çözücü yedeğe alındı: $v');
+    final base = _cacheBase;
+    final since = _bufferingSince;
+    final kind = judgeStall(
+      pausedForCache: pfc,
+      cacheSecs: cache,
+      cacheGrowthSecs: (cacheNow != null && base != null) ? cacheNow - base : null,
+      buffering: since == null ? Duration.zero : now.difference(since),
+      patienceSecs: bufferingPatience(_eff.stallSeconds),
+    );
+    if (kind == StallKind.buffering) {
+      // Veri geliyor, yavas ama canli: yeniden baglanmak tamponu bosaltip
+      // durumu kotulestirir. Sabirla bekle, sonraki pencerede tekrar bak.
+      if (since == null) {
+        _bufferingSince = now.subtract(idle);
+        bufferWaits++;
+        _logPlayerError('Yayın yavaş (${idle.inSeconds} sn), tampon doluyor: bekleniyor');
       }
+      _cacheBase = cacheNow;
+      return;
+    }
+    _bufferingSince = null;
+    stallCount++;
+    _logPlayerError('Yayın takıldı (${idle.inSeconds} sn, ${kind.label})');
+    if (kind == StallKind.decoder) {
+      await _noteDecoderFreeze(now);
     } else {
       _noteTrouble(now);
     }
-    if (current?.key != c.key) return; // bu sirada kanal degisti
+    if (current?.key != c.key) return;
     if (_scheduleReconnect()) return;
-    // Deneme hakki bitti: durdur, "Tekrar dene" dugmesi gorunsun.
+    _giveUp();
+  }
+
+  /// Cozucu kaynakli takilmayi kaydeder; 10 dk icinde iki kez olursa cozucu
+  /// bu cihaz icin bir kademe yedege alinir (Uyumlu, sonra Yazilim).
+  Future<void> _noteDecoderFreeze(DateTime now) async {
+    _decoderFreezes
+      ..add(now)
+      ..removeWhere((t) => now.difference(t) > const Duration(minutes: 10));
+    final ladder = hwLadder(settings.hwdec, windows: Platform.isWindows);
+    if (_hwLevel < ladder.length - 1 && shouldEscalateDecoder(_decoderFreezes, now)) {
+      _hwLevel++;
+      _decoderFreezes.clear();
+      final v = hwAt(ladder, _hwLevel);
+      await _setStr('hwdec', v);
+      _saveHwLearn();
+      _logPlayerError('Çözücü yedeğe alındı: $v');
+    }
+  }
+
+  /// Otomatik kurtarma tukendi: durdur, "Tekrar dene" dugmesi gorunsun.
+  void _giveUp() {
     reconnecting = false;
-    playerError = 'Yayın takıldı';
+    reconnectWaiting = false;
+    playerError = _gaveUpUnstable ? kUnstableMessage : 'Yayın takıldı';
     notifyListeners();
     unawaited(player.pause());
+  }
+
+  /// Konum ilerlerken goruntunun de ilerleyip ilerlemedigine bakar (4 sn'de bir).
+  /// mpv sinyali okunamazsa hicbir sey yapilmaz.
+  void _probeVideo(Channel c) {
+    if (_probing || !_advancedOnce) return;
+    final now = DateTime.now();
+    if (now.difference(_playStartedAt) < const Duration(seconds: kStallOpenGrace)) {
+      return;
+    }
+    _probeTick++;
+    if (_probeTick.isOdd) return;
+    _probing = true;
+    unawaited(() async {
+      try {
+        final raw = await _getStr('demuxer-cache-state');
+        if (current?.key != c.key || _hiddenAt != null || !player.state.playing) {
+          return;
+        }
+        final p = parseStreamProgress(raw);
+        final r = _vfd.add(DateTime.now(), p);
+        final next = p == null || p.video == null || p.audio == null
+            ? ProbeState.unknown
+            : (_vfd.seen ? ProbeState.ok : ProbeState.measuring);
+        if (next != probeState) {
+          probeState = next;
+          notifyListeners();
+        }
+        if (r != null) await _onVideoFreeze(c, r);
+      } catch (_) {
+        // Olcum hatasi hicbir kurtarma tetiklemez.
+      } finally {
+        _probing = false;
+      }
+    }());
+  }
+
+  /// Ses suruyor, goruntu donuk. Sebebe gore: cozucu ise cozucu kademesi ve
+  /// yeniden baglanma; goruntu paketi hic gelmiyorsa (saglayici) en cok bir kez
+  /// yeniden baglanilir, tekrarlarsa israr edilmez.
+  Future<void> _onVideoFreeze(Channel c, VideoFreeze kind) async {
+    _vfd.reset();
+    final now = DateTime.now();
+    stallCount++;
+    if (kind == VideoFreeze.providerVideo) {
+      _logPlayerError('Görüntü gelmiyor, ses sürüyor (veri akışı yok)');
+      final last = _videoReloadAt;
+      _videoReloadAt = now;
+      if (last != null && now.difference(last) < const Duration(minutes: 10)) {
+        _logPlayerError('Görüntü yine gelmedi: yeniden bağlanma tekrarlanmadı');
+        return;
+      }
+    } else if (kind == VideoFreeze.decoder) {
+      _logPlayerError('Görüntü dondu, ses sürüyor (çözücü)');
+      await _noteDecoderFreeze(now);
+    } else {
+      _logPlayerError('Görüntü dondu, ses sürüyor');
+    }
+    if (current?.key != c.key) return;
+    if (_scheduleReconnect()) return;
+    _giveUp();
   }
 
   /// Yayin 30 sn kesintisiz surerse yeniden baglanma sayaci sifirlanir.

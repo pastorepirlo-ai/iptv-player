@@ -49,6 +49,14 @@ class PlayerExtraSettings extends StatelessWidget {
         const Divider(height: 32),
         const Text('Bağlantı ve takılma koruması', style: _heading),
         const SizedBox(height: 8),
+        const Text(
+          'Takılma koruması her zaman otomatik çalışır: yavaş tamponlamayı gerçek '
+          'takılmadan ayırır, yayını gereksiz yere yeniden başlatmaz, görüntü donup '
+          'ses sürerse çözücüyü toparlar. Burada ayarlanacak bir şey yok; aşağıdakiler '
+          'yalnızca isteğe bağlı ince ayardır.',
+          style: _hint,
+        ),
+        const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.tonalIcon(

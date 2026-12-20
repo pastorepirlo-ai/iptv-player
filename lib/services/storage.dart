@@ -392,6 +392,12 @@ class Storage {
 
   Future<void> saveSettings(String json) => _p.setString('app_settings', json);
 
+  /// Bu cihazda ogrenilen cozucu yedek kademesi (secret icermez; yedege girmez).
+  String? get hwLearn => _p.getString('af_hw');
+
+  Future<void> saveHwLearn(String? v) =>
+      v == null ? _p.remove('af_hw') : _p.setString('af_hw', v);
+
   String? get lastRunVersion => _p.getString('last_version');
 
   Future<void> setLastRunVersion(String v) => _p.setString('last_version', v);

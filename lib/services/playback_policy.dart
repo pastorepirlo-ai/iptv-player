@@ -187,26 +187,6 @@ class AdaptiveBuffer {
   }
 }
 
-/// Takilmanin sebebi: ag (veri gelmiyor) ya da cozucu/goruntu (veri var ama
-/// oynatma ilerlemiyor).
-enum FreezeCause {
-  network('ağ'),
-  decoder('çözücü');
-
-  const FreezeCause(this.label);
-
-  final String label;
-}
-
-/// Konum ilerlemediginde sebebi tahmin eder. [pausedForCache]: mpv
-/// `paused-for-cache`; [cacheSecs]: mpv `demuxer-cache-duration` (bilinmiyorsa
-/// null). Emin degilse AG sayilir (cozucu yedege yalnizca acik kanitla gecilir).
-FreezeCause classifyStall({required bool pausedForCache, double? cacheSecs}) {
-  if (pausedForCache) return FreezeCause.network;
-  if (cacheSecs != null && cacheSecs >= 3.0) return FreezeCause.decoder;
-  return FreezeCause.network;
-}
-
 /// Cozucu yedek sirasi (mpv `hwdec` degerleri): once kullanicinin secimi, sonra
 /// uyumlu donanim, en son yazilim. Yazilim zaten seciliyse tek elemanli.
 List<String> hwLadder(HwDec configured, {required bool windows}) {

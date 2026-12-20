@@ -114,6 +114,7 @@ class _StatsPanelState extends State<StatsPanel> {
               ...statsLines(stats),
               reliabilityLine(app.stallCount, app.reconnectCount),
               app.modeStatsLine,
+              app.guardStatsLine,
             ]);
       }
     } finally {

@@ -182,27 +182,6 @@ void main() {
     });
   });
 
-  group('classifyStall', () {
-    test('onbellek beklemesi: ag', () {
-      expect(classifyStall(pausedForCache: true, cacheSecs: 10), FreezeCause.network);
-      expect(classifyStall(pausedForCache: true), FreezeCause.network);
-    });
-
-    test('tampon bos: ag', () {
-      expect(classifyStall(pausedForCache: false, cacheSecs: 0.2), FreezeCause.network);
-    });
-
-    test('tamponda 3 sn+ veri var ama oynatma ilerlemiyor: cozucu', () {
-      expect(classifyStall(pausedForCache: false, cacheSecs: 3.0), FreezeCause.decoder);
-      expect(classifyStall(pausedForCache: false, cacheSecs: 12), FreezeCause.decoder);
-    });
-
-    test('belirsizse ag sayilir (cozucu yedegi yalnizca acik kanitla)', () {
-      expect(classifyStall(pausedForCache: false), FreezeCause.network);
-      expect(classifyStall(pausedForCache: false, cacheSecs: 2.0), FreezeCause.network);
-    });
-  });
-
   group('cozucu yedek sirasi', () {
     test('otomatik: auto-safe, auto-copy, no', () {
       expect(hwLadder(HwDec.auto, windows: false), ['auto-safe', 'auto-copy', 'no']);

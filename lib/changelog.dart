@@ -8,6 +8,15 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.6', '2026-12-20', [
+    'Otomatik takılma koruması (ayarsız, hep açık): yavaş ama akan yayın tamponlama sayılır ve '
+        'yeniden bağlanmadan beklenir; yalnızca veri gelmiyorsa ya da çözücü donduysa yeniden bağlanır. '
+        'Uygulama arka plandayken alarm verilmez.',
+    'Görüntü donup ses sürerse (mpv\'nin akış başına okuma konumuyla) tespit edilir; çözücü kaynaklıysa '
+        'çözücü yedeğe alınır, sağlayıcı görüntü göndermiyorsa en çok bir kez yeniden bağlanılır.',
+    '10 dakikada 4\'ten fazla kesintide kanal durmadan yeniden başlatılmaz; "Tekrar dene" kalır. '
+        'Bu cihazda öğrenilen çözücü yedeği 14 gün hatırlanır.',
+  ]),
   ChangelogEntry('0.3.5', '2026-12-20', [
     'Oynatma modları: Otomatik, Kararlı, Performans (Ayarlar > Oynatıcı). Her mod arabellek, başlangıç/kopma sonrası '
         'bekleme, takılma bekçisi süresi, ağ zaman aşımı ve deneme sayısını gerçekten değiştirir. '
