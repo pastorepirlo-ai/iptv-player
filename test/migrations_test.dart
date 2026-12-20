@@ -123,11 +123,13 @@ void main() {
     });
 
     test('ayar kaydi yoksa ya da bozuksa hata vermez', () async {
+      // Yalnizca surum 3 adimi sinanir (surum 4 Windows'ta kayit yoksa da yazar).
+      final only3 = kMigrations.where((m) => m.to == 3).toList();
       final a = await ctxWith(null);
-      expect(await runMigrations(a), isNull);
+      expect(await runMigrations(a, steps: only3), isNull);
       expect(a.prefs.getString('app_settings'), isNull);
       final b = await ctxWith('[1,2]');
-      expect(await runMigrations(b), isNull);
+      expect(await runMigrations(b, steps: only3), isNull);
       expect(b.prefs.getString('app_settings'), '[1,2]');
     });
   });
