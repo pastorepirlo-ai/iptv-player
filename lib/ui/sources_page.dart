@@ -212,6 +212,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
           const SizedBox(height: 16),
           TextField(
             controller: _name,
+            textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
               labelText: 'Ad (isteğe bağlı)',
               border: OutlineInputBorder(),
@@ -222,6 +223,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
             TextField(
               controller: _url,
               keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'M3U adresi',
                 hintText: 'http://...',
@@ -232,6 +234,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
             TextField(
               controller: _server,
               keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Sunucu adresi',
                 hintText: 'http://sunucu.com:8080',
@@ -242,6 +245,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
             TextField(
               controller: _user,
               autocorrect: false,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
                 labelText: 'Kullanıcı adı',
                 border: OutlineInputBorder(),
@@ -252,6 +256,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
               controller: _pass,
               obscureText: true,
               autocorrect: false,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: 'Şifre',
                 border: OutlineInputBorder(),
@@ -263,6 +268,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
             TextField(
               controller: _epg,
               keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: 'EPG (XMLTV) adresi — isteğe bağlı',
                 helperText: 'Boş bırakırsan listenin içindeki adres kullanılır',

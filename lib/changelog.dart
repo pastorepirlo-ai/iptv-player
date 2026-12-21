@@ -8,6 +8,12 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.22', '2026-12-21', [
+    'Android TV: Kaynak ekle ekranında (ve tüm metin kutularında) bir kutuya yazdıktan sonra kumandanın aşağı '
+        've yukarı tuşu artık sonraki ya da önceki kutuya, en altta "Ekle" düğmesine geçiyor. Önceden odak '
+        'kutuda takılı kalıyordu. Ekran klavyesindeki "İleri" tuşu da sonraki kutuya geçer. Yalnızca '
+        'Android\'de çalışır; Windows ve yayın ayarlarına dokunulmadı.',
+  ]),
   ChangelogEntry('0.3.21', '2026-12-21', [
     'Oturum izi: uygulama çalışırken 15 saniyede bir bellek kullanımı, görsel önbelleği, bellekteki kanal sayısı '
         've hangi ekranda ne oynadığı küçük bir dosyaya yazılır (adres, kullanıcı adı ve şifre yok). Uygulama '

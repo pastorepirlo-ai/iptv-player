@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'state/app_state.dart';
 import 'version.dart';
+import 'ui/dpad_text_nav.dart';
 import 'ui/home_screen.dart';
 
 Future<void> main() async {
@@ -67,6 +68,11 @@ class IptvApp extends StatelessWidget {
             ),
           ),
         ),
+      ),
+      // Android TV kumandasi: metin kutusundan yukari/asagi ile cikabilmek icin.
+      builder: (context, child) => DpadTextNav(
+        enabled: Platform.isAndroid,
+        child: child ?? const SizedBox.shrink(),
       ),
       home: const HomeScreen(),
     );
