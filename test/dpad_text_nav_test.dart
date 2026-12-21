@@ -51,6 +51,12 @@ void main() {
       expect(dpadVerticalDirection(LogicalKeyboardKey.arrowLeft), isNull);
       expect(dpadVerticalDirection(LogicalKeyboardKey.select), isNull);
     });
+
+    test('OK tusu: select ve oyun kolu A', () {
+      expect(isDpadOk(LogicalKeyboardKey.select), isTrue);
+      expect(isDpadOk(LogicalKeyboardKey.gameButtonA), isTrue);
+      expect(isDpadOk(LogicalKeyboardKey.arrowDown), isFalse);
+    });
   });
 
   group('DpadTextNav', () {
@@ -85,6 +91,21 @@ void main() {
       await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await t.pump();
+      expect(_focused(t, 'a'), isTrue);
+    });
+
+    testWidgets('klavye kapaninca OK tusu klavyeyi yeniden acar', (t) async {
+      await t.pumpWidget(_app(wrapped: true));
+      await t.tap(find.byKey(const Key('a')));
+      await t.pump();
+      expect(t.testTextInput.isVisible, isTrue);
+
+      t.testTextInput.hide();
+      expect(t.testTextInput.isVisible, isFalse);
+
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await t.pump();
+      expect(t.testTextInput.isVisible, isTrue);
       expect(_focused(t, 'a'), isTrue);
     });
 

@@ -8,11 +8,18 @@ TraversalDirection? dpadVerticalDirection(LogicalKeyboardKey key) {
   return null;
 }
 
-/// Android TV kumandasi: tek satirlik metin kutusu yukari/asagi tuslarini
-/// imlec hareketi sayip yutar, odak kutudan cikamaz. Bu sarmalayici, odak tek
-/// satirlik bir metin kutusundayken yukari/asagi tusunda odagi komsu ogeye
-/// (kutu, dugme) tasir. Cok satirlik kutulara ve metin disi ogelere dokunmaz.
-/// Yazma, klavye ve yayin davranisi degismez.
+/// Kumandanin OK tusu (DPAD_CENTER) ya da oyun kolu A tusu mu?
+bool isDpadOk(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.gameButtonA;
+
+/// Android TV kumandasi icin metin kutusu duzeltmeleri (yalniz odak tek
+/// satirlik bir metin kutusundayken):
+/// - Yukari/asagi tusu imlec hareketi sayilip yutuluyor, odak kutudan
+///   cikamiyordu. Artik odagi komsu ogeye (kutu, dugme) tasir.
+/// - Ekran klavyesi Geri ile kapaninca kumandadan geri acilamiyordu. Artik
+///   OK tusu klavyeyi yeniden acar (klavye aciksa OK tusunu zaten klavye alir).
+/// Cok satirlik kutulara ve metin disi ogelere dokunmaz. Yazma ve yayin
+/// davranisi degismez.
 class DpadTextNav extends StatelessWidget {
   const DpadTextNav({super.key, required this.child, this.enabled = true});
 
@@ -21,8 +28,10 @@ class DpadTextNav extends StatelessWidget {
 
   static KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final dir = dpadVerticalDirection(event.logicalKey);
-    if (dir == null) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final dir = dpadVerticalDirection(key);
+    final ok = isDpadOk(key);
+    if (dir == null && !ok) return KeyEventResult.ignored;
     final primary = FocusManager.instance.primaryFocus;
     final ctx = primary?.context;
     if (primary == null || ctx == null) return KeyEventResult.ignored;
@@ -30,7 +39,12 @@ class DpadTextNav extends StatelessWidget {
     if (editable == null || editable.maxLines != 1) {
       return KeyEventResult.ignored;
     }
-    return primary.focusInDirection(dir)
+    if (ok) {
+      if (event is! KeyDownEvent) return KeyEventResult.handled;
+      ctx.findAncestorStateOfType<EditableTextState>()?.requestKeyboard();
+      return KeyEventResult.handled;
+    }
+    return primary.focusInDirection(dir!)
         ? KeyEventResult.handled
         : KeyEventResult.ignored;
   }
