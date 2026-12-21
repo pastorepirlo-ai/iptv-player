@@ -8,6 +8,11 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.25', '2026-12-22', [
+    'Windows: tam ekranda oyuncuların ve hareketli kenarların titremesi giderildi. Geçmeli (1080i) yayınlar artık '
+        'kendiliğinden tanınıp düzeltiliyor ve saniyede 50 kare akıcılıkla gösteriliyor.',
+    'Windows: oynatıcı kütüphanesi (mpv) tam sürümle değiştirildi; eskisinde bu düzeltme için gereken filtre yoktu.',
+  ]),
   ChangelogEntry('0.3.24', '2026-12-22', [
     'Canlı yayın: tek bir bozuk ses karesi artık yayını baştan açtırmıyor. Bir kopma tek deneme sayılıyor; '
         'önceden aynı kopma birkaç deneme hakkını birden harcayabiliyor ve çalışan yedek adresi bozabiliyordu.',

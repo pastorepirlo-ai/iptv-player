@@ -293,6 +293,13 @@ Duration? liveSeekTarget({
   return t > limit ? limit : t;
 }
 
+/// mpv `deinterlace` degeri. Gecmeli (1080i) yayinda hareketli kenarlarda tarak
+/// cizgileri olusur ve tam ekranda oyuncular titrer. Windows'ta mpv gecmeli
+/// kareyi kendisi tanir (`auto`); normal yayina dokunmaz. [force] her yayinda
+/// zorlar. Android'deki libmpv `auto` degerini tanimaz: orada yalnizca ac/kapa.
+String deinterlaceValue({required bool force, required bool windows}) =>
+    force ? 'yes' : (windows ? 'auto' : 'no');
+
 /// HDR ton esleme algoritmasi (mpv `tone-mapping`).
 enum HdrTone {
   auto('Otomatik', 'auto'),

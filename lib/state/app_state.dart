@@ -376,6 +376,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       const AppSettings(netTimeoutSec: kMpvNetTimeout, ffReconnect: false),
       settings,
     );
+    // Yukaridaki esitleme yalnizca varsayilandan FARKLI ayarlari uygular; gecmeli
+    // yayinin otomatik duzeltilmesi varsayilan ayarda da mpv'ye bildirilmelidir.
+    await _setStr('deinterlace',
+        deinterlaceValue(force: settings.deinterlace, windows: Platform.isWindows));
 
     _applyLearnedDecoder();
     _errSub = player.stream.error.listen(_onPlayerError);
@@ -800,7 +804,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await _setStr('stream-lavf-o', now.ffReconnect ? kFfReconnectOpts : '');
     }
     if (old.deinterlace != now.deinterlace) {
-      await _setStr('deinterlace', now.deinterlace ? 'yes' : 'no');
+      await _setStr('deinterlace',
+          deinterlaceValue(force: now.deinterlace, windows: Platform.isWindows));
     }
     if (old.audioLang != now.audioLang) {
       await _setStr('alang', mpvLangList(now.audioLang));

@@ -254,8 +254,13 @@ class PlayerExtraSettings extends StatelessWidget {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Görüntü şeritlerini gider (deinterlace)'),
-          subtitle: const Text('Eski, taramalı (interlaced) yayınlar için'),
+          title: Text(Platform.isWindows
+              ? 'Görüntü şeritlerini her yayında gider (deinterlace)'
+              : 'Görüntü şeritlerini gider (deinterlace)'),
+          subtitle: Text(Platform.isWindows
+              ? 'Geçmeli (1080i) yayınlar zaten kendiliğinden düzeltilir. Yalnızca '
+                  'hareketli kenarlarda hâlâ yatay çizgi görüyorsan aç'
+              : 'Eski, taramalı (interlaced) yayınlar için'),
           value: s.deinterlace,
           onChanged: (v) => app.updateSettings(s.copyWith(deinterlace: v)),
         ),

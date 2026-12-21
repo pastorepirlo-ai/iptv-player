@@ -109,6 +109,14 @@ jobs:
 
       - run: flutter build windows --release
 
+      # media_kit ile gelen libmpv'de goruntu filtreleri yok: gecmeli (1080i) yayin
+      # duzeltilemiyor ve tam ekranda titriyor. Yerine tam surum konur.
+      - name: Tam libmpv
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tool/windows_mpv.ps1 build/windows/x64/runner/Release
+
       - name: Zip olustur
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath iptv-windows.zip
 
