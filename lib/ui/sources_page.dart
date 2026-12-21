@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../services/xtream_api.dart';
 import '../state/app_state.dart';
+import 'tv_text_field.dart';
 
 class SourcesPage extends StatelessWidget {
   const SourcesPage({super.key});
@@ -104,6 +105,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
   bool _busy = false;
   String? _error;
 
+  // Kumanda girisi: null otomatik, true yazma penceresi, false kutuda yaz.
+  bool? _dialogInput;
+  final _kName = GlobalKey<TvTextFieldState>();
+  final _kUrl = GlobalKey<TvTextFieldState>();
+  final _kEpg = GlobalKey<TvTextFieldState>();
+  final _kServer = GlobalKey<TvTextFieldState>();
+  final _kUser = GlobalKey<TvTextFieldState>();
+  final _kPass = GlobalKey<TvTextFieldState>();
+
   @override
   void dispose() {
     _name.dispose();
@@ -191,7 +201,25 @@ class _AddSourcePageState extends State<AddSourcePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Kaynak ekle')),
+      appBar: AppBar(
+        title: const Text('Kaynak ekle'),
+        actions: [
+          IconButton(
+            tooltip: 'Kumanda ile yazma penceresi (TV): '
+                '${_dialogInput == true ? 'açık' : _dialogInput == false ? 'kapalı' : 'otomatik'}',
+            icon: Icon(
+              _dialogInput == true ? Icons.keyboard_alt : Icons.keyboard_alt_outlined,
+            ),
+            onPressed: () => setState(() {
+              _dialogInput = switch (_dialogInput) {
+                null => true,
+                true => false,
+                false => null,
+              };
+            }),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -210,70 +238,62 @@ class _AddSourcePageState extends State<AddSourcePage> {
                     }),
           ),
           const SizedBox(height: 16),
-          TextField(
+          TvTextField(
+            key: _kName,
             controller: _name,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Ad (isteğe bağlı)',
-              border: OutlineInputBorder(),
-            ),
+            label: 'Ad (isteğe bağlı)',
+            dialogInput: _dialogInput,
+            nextField: _type == SourceType.xtream ? _kServer : _kUrl,
           ),
           const SizedBox(height: 12),
           if (_type == SourceType.m3uUrl)
-            TextField(
+            TvTextField(
+              key: _kUrl,
               controller: _url,
+              label: 'M3U adresi',
+              hint: 'http://...',
               keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'M3U adresi',
-                hintText: 'http://...',
-                border: OutlineInputBorder(),
-              ),
+              dialogInput: _dialogInput,
+              nextField: _kEpg,
             ),
           if (_type == SourceType.xtream) ...[
-            TextField(
+            TvTextField(
+              key: _kServer,
               controller: _server,
+              label: 'Sunucu adresi',
+              hint: 'http://sunucu.com:8080',
               keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Sunucu adresi',
-                hintText: 'http://sunucu.com:8080',
-                border: OutlineInputBorder(),
-              ),
+              dialogInput: _dialogInput,
+              nextField: _kUser,
             ),
             const SizedBox(height: 12),
-            TextField(
+            TvTextField(
+              key: _kUser,
               controller: _user,
+              label: 'Kullanıcı adı',
               autocorrect: false,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Kullanıcı adı',
-                border: OutlineInputBorder(),
-              ),
+              dialogInput: _dialogInput,
+              nextField: _kPass,
             ),
             const SizedBox(height: 12),
-            TextField(
+            TvTextField(
+              key: _kPass,
               controller: _pass,
+              label: 'Şifre',
               obscureText: true,
               autocorrect: false,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Şifre',
-                border: OutlineInputBorder(),
-              ),
+              dialogInput: _dialogInput,
             ),
           ],
           if (_type != SourceType.xtream) ...[
             const SizedBox(height: 12),
-            TextField(
+            TvTextField(
+              key: _kEpg,
               controller: _epg,
+              label: 'EPG (XMLTV) adresi — isteğe bağlı',
+              helper: 'Boş bırakırsan listenin içindeki adres kullanılır',
               keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'EPG (XMLTV) adresi — isteğe bağlı',
-                helperText: 'Boş bırakırsan listenin içindeki adres kullanılır',
-                border: OutlineInputBorder(),
-              ),
+              dialogInput: _dialogInput,
             ),
           ],
           if (_error != null) ...[

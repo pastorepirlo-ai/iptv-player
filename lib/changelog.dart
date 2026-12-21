@@ -8,6 +8,13 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.23', '2026-12-21', [
+    'Android TV: Kaynak ekle ekranında kumandayla yazma düzeltildi. Kutuda yazarken kumanda klavyeye takılıp '
+        'kalıyordu. Artık TV kumandasıyla kutular birer satır olarak gezilir; OK tuşu bir yazma penceresi açar, '
+        'ekran klavyesi orada çıkar. Klavyedeki "İleri" tuşu sonraki kutunun penceresini açar, Geri ya da "Tamam" '
+        'pencereyi kapatır (yazılan korunur), klavye gerekirse OK ile yeniden açılır. Telefon, tablet ve Windows '
+        'eskisi gibi kutuda yazılır. Otomatik algılanmazsa üst çubuktaki klavye simgesi ile elle açılabilir.',
+  ]),
   ChangelogEntry('0.3.22', '2026-12-21', [
     'Android TV: bir metin kutusuna yazdıktan sonra kumanda kullanılamıyordu. Artık kutudayken aşağı ve yukarı '
         'tuşu sonraki ya da önceki kutuya, en altta "Ekle" düğmesine geçer (Kaynak ekle dahil tüm metin kutuları). '
