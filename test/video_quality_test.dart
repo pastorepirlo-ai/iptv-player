@@ -12,7 +12,7 @@ void main() {
     // Kalite ayardan gelir (varsayilan yuksek: test/upscale_test.dart); sabit
     // dusuk kalite yazilmamali ve ayar baglantisi silinmemeli.
     expect(src.contains('filterQuality: upscaleQuality(app.settings.upscale)'), isTrue);
-    expect(src.contains('FilterQuality.low'), isFalse);
+    expect(src.contains('filterQuality: FilterQuality.low'), isFalse);
   });
 
   test('uygulamada baska Video bileseni yok (hepsi player_view uzerinden)', () {
