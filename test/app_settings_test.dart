@@ -83,6 +83,7 @@ void main() {
       expect(s.hwdec, HwDec.auto);
       expect(s.deinterlace, isFalse);
       expect(s.renderFit, isFalse);
+      expect(s.upscale, UpscaleFilter.high);
       expect(s.audioLang, isNull);
       expect(s.subLang, isNull);
       expect(s.stallSeconds, 12);
@@ -116,6 +117,7 @@ void main() {
         hwdec: HwDec.copy,
         deinterlace: true,
         renderFit: true,
+        upscale: UpscaleFilter.light,
         audioLang: 'rus',
         subLang: 'tur',
         stallSeconds: 20,
@@ -136,6 +138,7 @@ void main() {
       expect(r.ffReconnect, isFalse);
       expect(r.deinterlace, isTrue);
       expect(r.renderFit, isTrue);
+      expect(r.upscale, UpscaleFilter.light);
       expect(r.audioLang, 'rus');
       expect(r.subLang, 'tur');
     });
@@ -145,7 +148,7 @@ void main() {
         '{"skipSeconds":60,"autoReconnect":"evet","reconnectTries":99,'
         '"reconnectDelaySec":0,"bufferProfile":"dev","userAgent":"a\\nb",'
         '"liveFormat":"mp4","epgShiftHours":-40,"softwareDecode":1,"stallSeconds":7,"netTimeoutSec":3,"ffReconnect":"x",'
-        '"deinterlace":"x","renderFit":"x","audioLang":"klingon","subLang":7}',
+        '"deinterlace":"x","renderFit":"x","upscale":"dev","audioLang":"klingon","subLang":7}',
       );
       expect(s.skipSeconds, 60);
       expect(s.autoReconnect, isTrue);
@@ -161,6 +164,7 @@ void main() {
       expect(s.ffReconnect, isTrue);
       expect(s.deinterlace, isFalse);
       expect(s.renderFit, isFalse);
+      expect(s.upscale, UpscaleFilter.high);
       expect(s.audioLang, isNull);
       expect(s.subLang, isNull);
     });

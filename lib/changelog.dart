@@ -13,6 +13,9 @@ const List<ChangelogEntry> kChangelog = [
         'tuşu sonraki ya da önceki kutuya, en altta "Ekle" düğmesine geçer (Kaynak ekle dahil tüm metin kutuları). '
         'Ekran klavyesi Geri ile kapanınca kumandanın OK tuşu klavyeyi yeniden açar. Klavyedeki "İleri" tuşu da '
         'sonraki kutuya geçer. Yalnızca Android\'de çalışır; Windows ve yayın ayarlarına dokunulmadı.',
+    'Ayarlar → Oynatıcı → "Büyütme kalitesi": tam ekranda hareketli sahneler titriyor ya da kasıyorsa '
+        '"Normal (hafif)" seçilerek denenebilir. Varsayılan "Yüksek (keskin)" olarak kalır, yayının kendi '
+        'kalitesine ve görüntü kalitesi ayarına dokunulmaz.',
   ]),
   ChangelogEntry('0.3.21', '2026-12-21', [
     'Oturum izi: uygulama çalışırken 15 saniyede bir bellek kullanımı, görsel önbelleği, bellekteki kanal sayısı '

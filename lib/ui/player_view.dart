@@ -16,6 +16,7 @@ import 'play_more_sheet.dart';
 import 'player_settings.dart';
 import 'sleep_sheet.dart';
 import 'track_sheet.dart';
+import 'upscale.dart';
 
 class PlayerView extends StatefulWidget {
   const PlayerView({super.key});
@@ -264,8 +265,8 @@ class _PlayerViewState extends State<PlayerView> {
                       controls: NoVideoControls,
                       fit: fitOf(app.scaleMode),
                       // Varsayilan FilterQuality.low (bulanik); video ekrana buyutulurken
-                      // bikubik ornekleme daha keskin sonuc verir.
-                      filterQuality: FilterQuality.high,
+                      // bikubik ornekleme daha keskin sonuc verir. Ayarlardan hafifi secilebilir.
+                      filterQuality: upscaleQuality(app.settings.upscale),
                       aspectRatio: aspectOf(app.scaleMode),
                       // Altyazi boyutu ekran genisligine gore (telefonda 32 px cok buyuk).
                       subtitleViewConfiguration: SubtitleViewConfiguration(

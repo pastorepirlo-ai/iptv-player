@@ -305,6 +305,18 @@ enum RenderQuality {
   final String label;
 }
 
+/// Video ekrana buyutulurken (ornegin tam ekran) Flutter'in ornekleme kalitesi.
+/// [high]: bikubik, daha keskin (varsayilan). [light]: bilineer, daha hafif;
+/// tam ekranda hareket titrerse ekran karti yorulmus olabilir, denemek icin.
+enum UpscaleFilter {
+  high('Yüksek (keskin)'),
+  light('Normal (hafif)');
+
+  const UpscaleFilter(this.label);
+
+  final String label;
+}
+
 /// Sesi AC-3/E-AC-3/DTS olarak sikistirilmis haliyle alicina gondeririz
 /// (yalnizca Windows). mpv `audio-spdif` degeri.
 const String kPassthroughCodecs = 'ac3,eac3,dts';

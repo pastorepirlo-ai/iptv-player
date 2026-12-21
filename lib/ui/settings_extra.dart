@@ -259,6 +259,28 @@ class PlayerExtraSettings extends StatelessWidget {
           value: s.deinterlace,
           onChanged: (v) => app.updateSettings(s.copyWith(deinterlace: v)),
         ),
+        const SizedBox(height: 4),
+        const Text('Büyütme kalitesi'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final u in UpscaleFilter.values)
+              ChoiceChip(
+                label: Text(u.label),
+                selected: s.upscale == u,
+                onSelected: (_) => app.updateSettings(s.copyWith(upscale: u)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Görüntü ekrana büyütülürken kullanılır (ör. tam ekran). "Yüksek" daha keskin çizer ama '
+          'ekran kartını daha çok yorar. Tam ekranda hareketli sahneler titriyor ya da kasıyorsa '
+          '"Normal"i dene. Yayının kendi kalitesine dokunmaz.',
+          style: _hint,
+        ),
         if (Platform.isWindows)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

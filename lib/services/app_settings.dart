@@ -14,6 +14,7 @@ export 'play_options.dart'
         HwDec,
         LiveFormat,
         RenderQuality,
+        UpscaleFilter,
         kNetTimeoutChoices,
         kRewindChoices,
         kStallChoices,
@@ -61,6 +62,7 @@ class AppSettings {
     this.hdrTone = HdrTone.auto,
     this.targetPeak = 0,
     this.renderQuality = RenderQuality.standard,
+    this.upscale = UpscaleFilter.high,
     this.passthrough = false,
     this.audioDevice,
     this.mpvArgs = '',
@@ -133,6 +135,9 @@ class AppSettings {
   final int targetPeak;
   final RenderQuality renderQuality;
 
+  /// Video ekrana buyutulurken Flutter'in ornekleme kalitesi (varsayilan: yuksek).
+  final UpscaleFilter upscale;
+
   /// AC-3/E-AC-3/DTS sesi sikistirilmis haliyle alicina gonder (yalnizca Windows).
   final bool passthrough;
 
@@ -178,6 +183,7 @@ class AppSettings {
     HdrTone? hdrTone,
     int? targetPeak,
     RenderQuality? renderQuality,
+    UpscaleFilter? upscale,
     bool? passthrough,
     String? audioDevice,
     bool clearAudioDevice = false,
@@ -211,6 +217,7 @@ class AppSettings {
         hdrTone: hdrTone ?? this.hdrTone,
         targetPeak: targetPeak ?? this.targetPeak,
         renderQuality: renderQuality ?? this.renderQuality,
+        upscale: upscale ?? this.upscale,
         passthrough: passthrough ?? this.passthrough,
         audioDevice: clearAudioDevice ? null : (audioDevice ?? this.audioDevice),
         mpvArgs: mpvArgs ?? this.mpvArgs,
@@ -257,6 +264,7 @@ class AppSettings {
         'hdrTone': hdrTone.name,
         'targetPeak': targetPeak,
         'renderQuality': renderQuality.name,
+        'upscale': upscale.name,
         'passthrough': passthrough,
         'audioDevice': audioDevice,
         'mpvArgs': mpvArgs,
@@ -346,6 +354,8 @@ class AppSettings {
         renderQuality:
             RenderQuality.values.where((t) => t.name == j['renderQuality']).firstOrNull ??
                 d.renderQuality,
+        upscale: UpscaleFilter.values.where((t) => t.name == j['upscale']).firstOrNull ??
+            d.upscale,
         passthrough: j['passthrough'] is bool ? j['passthrough'] as bool : d.passthrough,
         audioDevice: _cleanDevice(j['audioDevice']),
         mpvArgs: j['mpvArgs'] is String && (j['mpvArgs'] as String).length <= kMpvArgMaxChars
