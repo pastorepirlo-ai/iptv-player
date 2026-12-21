@@ -1,4 +1,5 @@
 import '../models.dart';
+import 'text_fold.dart';
 
 /// Film ve dizi listesi siralamasi (Zero Player'daki 5 secenek).
 enum SortMode { added, name, nameDesc, rating, ratingAsc }
@@ -33,7 +34,7 @@ List<Channel> sortChannels(List<Channel> list, SortMode mode) {
   switch (mode) {
     case SortMode.name:
     case SortMode.nameDesc:
-      final keys = [for (final c in list) c.name.toLowerCase()];
+      final keys = [for (final c in list) searchFold(c.name)];
       final sign = mode == SortMode.name ? 1 : -1;
       idx.sort((a, b) {
         final o = keys[a].compareTo(keys[b]);

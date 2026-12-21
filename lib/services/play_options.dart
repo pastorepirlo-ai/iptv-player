@@ -123,6 +123,22 @@ String chooseStreamUrl({
   return url;
 }
 
+/// Yayini durdurmayan mpv hatalari: tek bir bozuk ses/goruntu karesi ya da
+/// desteklenmeyen sarma. Bunlarda yayin yeniden acilmaz.
+const List<String> _transientErrors = [
+  'error decoding audio',
+  'error while decoding',
+  'converting libavcodec frame',
+  'could not copy back hardware decoded frame',
+  'cannot seek',
+  'invalid seek',
+];
+
+bool isTransientPlayerError(String text) {
+  final low = text.toLowerCase();
+  return _transientErrors.any(low.contains);
+}
+
 /// Hata aninda yedek (alternatif) adres denenmeli mi?
 bool shouldTryAlt({
   required bool triedAlt,

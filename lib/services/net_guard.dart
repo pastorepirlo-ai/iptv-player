@@ -33,6 +33,9 @@ const int kMaxEpgXmlBytes = 800 * 1024 * 1024;
 /// EPG indirme + ayristirma icin toplam sure siniri.
 const Duration kMaxEpgTime = Duration(minutes: 10);
 
+/// Sure siniri olan indirmelerde sunucunun hic veri yollamadigi en uzun sure.
+const Duration kMaxIdle = Duration(seconds: 60);
+
 /// Film/dizi kategori sayilari icin tum listeyi akitirken toplam sure siniri.
 const Duration kMaxCountTime = Duration(minutes: 6);
 
@@ -49,10 +52,20 @@ Stream<List<int>> limitStream(
   int maxBytes, {
   String what = 'Yanıt',
   Duration? maxTime,
+  Duration maxIdle = kMaxIdle,
 }) async* {
   var n = 0;
   final clock = Stopwatch()..start();
-  await for (final chunk in s) {
+  // Sure siniri yalnizca veri geldikce denetlenir; sunucu susarsa okuma sonsuza
+  // kadar beklemesin diye sessizlik de sinirlanir.
+  final src = maxTime == null
+      ? s
+      : s.timeout(maxIdle, onTimeout: (sink) {
+          sink
+            ..addError(NetGuardException('$what gelmiyor, okuma durduruldu'))
+            ..close();
+        });
+  await for (final chunk in src) {
     n += chunk.length;
     if (n > maxBytes) {
       throw NetGuardException('$what çok büyük, okuma durduruldu');

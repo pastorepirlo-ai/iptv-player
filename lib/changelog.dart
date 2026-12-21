@@ -8,6 +8,18 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.24', '2026-12-22', [
+    'Canlı yayın: tek bir bozuk ses karesi artık yayını baştan açtırmıyor. Bir kopma tek deneme sayılıyor; '
+        'önceden aynı kopma birkaç deneme hakkını birden harcayabiliyor ve çalışan yedek adresi bozabiliyordu.',
+    'Uyku zamanlayıcısı durdurduktan sonra yayın yeniden bağlanıp kendiliğinden açılmıyor.',
+    'Bölümler arasında hızlı geçişte önceki bölümün konumu ya da "izlendi" işareti yeni bölüme yazılmıyor.',
+    'Arama ve A-Z sıralaması Türkçe harfleri tanıyor: "istanbul" yazınca "İSTANBUL" da bulunuyor.',
+    'Film ya da dizi yüklenirken liste yenilenince aynı içerik iki kez görünmüyor.',
+    'Yayın akışı: hızlı liste değişiminde rehber boş kalmıyor, sunucu susarsa yükleme sonsuza kadar beklemiyor, '
+        'sıkıştırılmış rehber adresinden bağımsız tanınıyor.',
+    'Liste şifresi ya da adresi değiştirilince favoriler ve geçmiş yeni bilgilerle çalışıyor; eski şifre '
+        'kayıtlarda açık kalmıyor.',
+  ]),
   ChangelogEntry('0.3.23', '2026-12-21', [
     'Android TV: Kaynak ekle ekranında kumandayla yazma düzeltildi. Kutuda yazarken kumanda klavyeye takılıp '
         'kalıyordu. Artık TV kumandasıyla kutular birer satır olarak gezilir; OK tuşu bir yazma penceresi açar, '

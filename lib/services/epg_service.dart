@@ -49,15 +49,12 @@ Future<Map<String, List<Programme>>> _download(
     // niyetli bir sunucu (ya da gzip bombasi) bellegi/islemciyi tuketemez.
     Stream<List<int>> bytes =
         limitStream(res.stream, kMaxEpgWireBytes, what: 'EPG', maxTime: kMaxEpgTime);
-    final ct = (res.headers['content-type'] ?? '').toLowerCase();
-    if (url.toLowerCase().contains('.gz') || ct.contains('gzip')) {
-      bytes = limitStream(
-        bytes.transform(gzip.decoder),
-        kMaxEpgXmlBytes,
-        what: 'EPG',
-        maxTime: kMaxEpgTime,
-      );
-    }
+    bytes = limitStream(
+      gunzipIfNeeded(bytes),
+      kMaxEpgXmlBytes,
+      what: 'EPG',
+      maxTime: kMaxEpgTime,
+    );
 
     final now = DateTime.now().toUtc();
     final from = now.subtract(const Duration(hours: 3));
@@ -102,6 +99,32 @@ Future<Map<String, List<Programme>>> _download(
     return out;
   } finally {
     client.close();
+  }
+}
+
+/// Veri gzip ise acar, degilse aynen iletir. Adres ya da basliga degil ilk iki
+/// bayta bakilir: ".gz" adresi acilmis XML, duz adres sikistirilmis veri verebilir.
+Stream<List<int>> gunzipIfNeeded(Stream<List<int>> s) async* {
+  final it = StreamIterator<List<int>>(s);
+  try {
+    final head = <int>[];
+    while (head.length < 2 && await it.moveNext()) {
+      head.addAll(it.current);
+    }
+    Stream<List<int>> all() async* {
+      if (head.isNotEmpty) yield head;
+      while (await it.moveNext()) {
+        yield it.current;
+      }
+    }
+
+    if (head.length >= 2 && head[0] == 0x1F && head[1] == 0x8B) {
+      yield* all().transform(gzip.decoder);
+    } else {
+      yield* all();
+    }
+  } finally {
+    await it.cancel();
   }
 }
 

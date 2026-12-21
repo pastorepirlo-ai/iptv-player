@@ -36,6 +36,7 @@ import '../services/secrets.dart';
 import '../services/sorting.dart';
 import '../services/stall_journal.dart';
 import '../services/storage.dart';
+import '../services/text_fold.dart';
 import '../services/tmdb.dart';
 import '../services/update_install.dart';
 import '../services/url_guard.dart';
@@ -397,7 +398,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _initRenderSize();
     _playSub = player.stream.playing.listen((p) {
       // Duraklatmadan donunce bekleme suresi yeniden baslar.
-      if (p) _lastAdvance = DateTime.now();
+      if (p) {
+        _lastAdvance = DateTime.now();
+        _slept = false;
+      }
       unawaited(setWifiLock(p));
       _vfd.reset();
       _stutter.reset();
@@ -411,7 +415,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Bir bolum bitince siradaki bolume gec; canli yayin kendiliginden
     // biterse (sunucu baglantiyi kapatti) yeniden baglan.
     _doneSub = player.stream.completed.listen((done) {
-      if (!done) return;
+      if (!done || _openedSeq != _openSeq || reconnectWaiting) return;
       if (current?.type == ContentType.live) {
         _logPlayerError('Yayın kesildi');
         _note(JournalKind.dropped, 'sunucu bağlantıyı kapattı');
@@ -526,8 +530,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     skippedUnsafe = r.skipped;
     _epgUrl = _pickEpg(s, r);
     _lazyCats = cats;
-    _loadedCats.clear();
-    _loadingCats.clear();
+    _resetCats();
     _setChannels(r.channels);
   }
 
@@ -552,8 +555,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ContentType.movie: movieCats,
         ContentType.series: seriesCats,
       };
-      _loadedCats.clear();
-      _loadingCats.clear();
+      _resetCats();
       notifyListeners();
       unawaited(_ensureLoaded());
     } catch (_) {
@@ -561,11 +563,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Suren liste yuklemesi. Eski (vazgecilmis) bir yukleme bitince, yeni
+  /// listenin "yukleniyor" durumunu kapatmasin diye sayilir.
+  int _loadSeq = 0;
+
   Future<void> _openSource(
     PlaylistSource s, {
     bool useCache = false,
     bool manual = false,
   }) async {
+    final loadSeq = ++_loadSeq;
     loading = true;
     error = null;
     notifyListeners();
@@ -574,7 +581,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (useCache) {
       listUpdatedAt = null;
       final c = await _storage.readCache(s.id);
-      if (c != null && active?.id == s.id && c.channels.isNotEmpty) {
+      if (active?.id != s.id) return; // bu sirada baska liste secildi
+      if (c != null && c.channels.isNotEmpty) {
+        _resetCats();
         _epgUrl =
             (s.epgUrl?.trim().isNotEmpty ?? false) ? s.epgUrl!.trim() : c.epgUrl;
         _setChannels(c.channels);
@@ -591,7 +600,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     try {
       // Kayitli liste varsa acilista indirme yapilmaz: liste yalniz kullanici
       // yenileyince (manual) ya da ayardaki aralik dolunca guncellenir.
-      if (!launchFetchNeeded(hasCache: gotCache)) {
+      if (!manual && !launchFetchNeeded(hasCache: gotCache)) {
         await _loadCategoriesOnly(s);
         return;
       }
@@ -617,8 +626,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             : _friendly(e);
       }
     } finally {
-      loading = false;
-      notifyListeners();
+      if (loadSeq == _loadSeq) {
+        loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -641,6 +652,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _flushProgress();
       _openSeq++;
       await player.stop();
+      _loadSeq++;
+      loading = false;
       active = s;
       current = null;
       _infoFutures.clear();
@@ -1058,20 +1071,35 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (i < 0) return 'Liste bulunamadı';
     final old = sources[i];
     final next = [...sources]..[i] = edited;
+    final loginChanged = old.url != edited.url ||
+        old.username != edited.username ||
+        old.password != edited.password;
+    final changed =
+        loginChanged || (old.epgUrl ?? '') != (edited.epgUrl ?? '');
+    final isActive = active?.id == edited.id;
+    // Oynayan yayin eski adresi tasir: kaldigi yer eski maskeyle kaydedilsin.
+    if (isActive && loginChanged && current != null) await stopPlayback();
     try {
       await _storage.saveSources(next);
     } on SecretStoreException catch (e) {
       return e.message;
     }
     sources = next;
-    final changed = old.url != edited.url ||
-        old.username != edited.username ||
-        old.password != edited.password ||
-        (old.epgUrl ?? '') != (edited.epgUrl ?? '');
-    if (active?.id == edited.id) {
+    if (isActive) {
       active = edited;
+      if (loginChanged) {
+        // Bellekteki favori, gecmis ve liste adresleri eski sifreyi tasir; depodan
+        // (yer tutuculu) yeniden okununca yeni bilgilerle kurulur. Aksi halde hem
+        // calismaz hem de eski sifre bir sonraki kayitta acik yazilirdi.
+        _queue = [];
+        _infoFutures.clear();
+        _seriesTmdb.clear();
+        _loadLibrary();
+      }
       notifyListeners();
-      if (changed) await _openSource(edited);
+      if (changed) {
+        await _openSource(edited, useCache: loginChanged, manual: loginChanged);
+      }
     } else {
       notifyListeners();
     }
@@ -1207,17 +1235,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _reset() async {
+    _loadSeq++;
+    loading = false;
     _openSeq++;
     await player.stop();
     channels = [];
     _counts = {};
     _lazyCats = {};
-    _loadedCats.clear();
-    _loadingCats.clear();
+    _resetCats();
     _catTotals.clear();
     _countsAt.clear();
     _countsTried.clear();
-    catLoading = false;
     visible = [];
     tree = [];
     sectionCount = 0;
@@ -1416,9 +1444,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (category != kAll) it = it.where((c) => c.group == category);
     }
 
-    final q = query.trim().toLowerCase();
+    final q = searchFold(query.trim());
     if (q.isNotEmpty) {
-      it = it.where((c) => c.name.toLowerCase().contains(q));
+      it = it.where((c) => searchFold(c.name).contains(q));
     }
     final list = it.toList();
     // "Son izlenenler" ve "Devam edenler" en yeni basta kalir; siralama
@@ -1511,6 +1539,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _bulkRunning = false;
 
+  /// Film/dizi icerigi her sifirlandiginda artar: suren eski kategori yuklemesi,
+  /// yenilenmis listeye ayni icerigi ikinci kez ekleyemez.
+  int _catGen = 0;
+
+  void _resetCats() {
+    _catGen++;
+    _loadedCats.clear();
+    _loadingCats.clear();
+    _bulkRunning = false;
+    catLoading = false;
+  }
+
   /// Film ya da dizide "Tum filmler/diziler" secili mi.
   bool get allLazySelected =>
       lazySection && country == kCats && category == kAllLazy;
@@ -1559,7 +1599,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (targets.isEmpty) return;
 
     final api = _api();
-    final sid = active?.id;
+    final gen = _catGen;
     if (api == null) return;
     for (final c in targets) {
       _loadingCats.add(c.key);
@@ -1575,14 +1615,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         final items = type == ContentType.movie
             ? await api.moviesIn(c)
             : await api.seriesIn(c);
-        if (active?.id != sid) return;
+        if (gen != _catGen) return;
         channels.addAll(items);
         _loadedCats.add(c.key);
       } catch (e) {
-        if (active?.id == sid) error = 'Kategori yüklenemedi: ${_friendly(e)}';
+        if (gen == _catGen) error = 'Kategori yüklenemedi: ${_friendly(e)}';
       } finally {
-        _loadingCats.remove(c.key);
-        if (active?.id == sid) {
+        if (gen == _catGen) {
+          _loadingCats.remove(c.key);
           catLoading = _loadingCats.isNotEmpty;
           final now = DateTime.now();
           // Toplu yuklemede liste her kategoride degil, arada bir yenilenir.
@@ -1603,13 +1643,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     try {
       // Ayni anda en fazla 3 istek.
       for (var i = 0; i < targets.length; i += 3) {
-        if (active?.id != sid) return;
+        if (gen != _catGen) return;
         if (bulk && !allLazySelected) break;
         await Future.wait([for (final c in targets.skip(i).take(3)) one(c)]);
       }
     } finally {
-      if (bulk) _bulkRunning = false;
-      if (active?.id == sid) {
+      if (gen == _catGen) {
+        if (bulk) _bulkRunning = false;
         // Baslamamis (iptal edilen) kategoriler sonra yeniden yuklenebilsin.
         var left = false;
         for (final c in targets) {
@@ -1750,12 +1790,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Yuklenmis tum iceriklerde ada gore arama (kuresel arama).
   List<Channel> searchAll(String q, {int limit = 120}) {
-    final s = q.trim().toLowerCase();
+    final s = searchFold(q.trim());
     if (s.isEmpty) return const [];
     final out = <Channel>[];
     for (final c in channels) {
       if (_isHidden(c)) continue;
-      if (c.name.toLowerCase().contains(s)) {
+      if (searchFold(c.name).contains(s)) {
         out.add(c);
         if (out.length >= limit) break;
       }
@@ -1831,12 +1871,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (_) {
       // Yayin akisi zorunlu degil; alinamazsa sessizce gecilir.
-      _epgFailed = true;
+      if (active?.id == sid) _epgFailed = true;
     } finally {
       _epgLoading = false;
+      // Indirme surerken baska liste secildiyse ya da adres degistiyse, o sirada
+      // atlanan yeni rehber simdi alinir.
+      if (active?.id != sid || _epgUrl != url) unawaited(_loadEpg());
     }
-    // Indirme surerken liste yenilenip adres degistiyse yeni adres alinir.
-    if (active?.id == sid && _epgUrl != url) unawaited(_loadEpg());
   }
 
   void _clearEpg() {
@@ -2016,6 +2057,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final c = current;
     final id = active?.id;
     if (c == null || id == null || c.type == ContentType.live) return;
+    // Yeni icerik henuz acilmadiysa oynaticidaki konum ONCEKI icerige aittir.
+    if (_openedSeq != _openSeq) return;
     final st = player.state;
     // Sonuna kadar izlenen film/bolum otomatik "izlendi" olur.
     if (markWatched &&
@@ -2143,6 +2186,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _sleepTimer = Timer(Duration(minutes: minutes), () {
         sleepAt = null;
         _sleepTimer = null;
+        // Bekleyen yeniden baglanma, uyku sonrasi yayini kendiliginden acmasin.
+        _slept = true;
+        _reconnectTimer?.cancel();
+        reconnecting = false;
+        reconnectWaiting = false;
         _flushProgress();
         unawaited(player.pause());
         notifyListeners();
@@ -2152,6 +2200,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // ----------------------------------------------------------------- Oynatma
+
+  /// Uyku taymeri oynatmayi durdurdu; kullanici oynatana kadar yeniden baglanilmaz.
+  bool _slept = false;
 
   /// [resume] false ise kayitli "kaldigi yer" silinir ve bastan baslanir.
   ///
@@ -2166,6 +2217,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Onceki film/bolumun kaldigi yeri, yeni yayina gecmeden once kaydet.
     if (current?.key != c.key) _flushProgress(markWatched: true);
     if (!auto && !alt) {
+      _slept = false;
       _budget.clear();
       _gaveUpUnstable = false;
       _reconnectUsed = 0;
@@ -2238,11 +2290,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (seq != _openSeq) return;
     await player.open(Media(url, httpHeaders: headers, start: start));
     if (seq != _openSeq) return;
+    _openedSeq = seq;
     if (c.type == ContentType.live) _armStable();
   }
 
   /// Her `play` cagrisi artirir; bekleyen eski cagri, yenisi gelince vazgecer.
   int _openSeq = 0;
+
+  /// Oynaticida gercekten acilmis olan cagri. [_openSeq]'ten farkliysa oynaticidan
+  /// gelen konum, hata ve "bitti" bilgisi onceki yayina aittir.
+  int _openedSeq = 0;
 
   bool _tracksChosen = false;
 
@@ -2273,17 +2330,30 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _logPlayerError(String err) {
-    final text = scrubUrls(redactSecrets(err, maskers: _storage.allMaskers));
+    final full = scrubUrls(redactSecrets(err, maskers: _storage.allMaskers));
+    final text = full.length > 200 ? full.substring(0, 200) : full;
+    // Art arda gelen ayni hata digerlerini listeden itmesin.
+    if (playerErrors.isNotEmpty &&
+        playerErrors.last.message == text &&
+        playerErrors.last.channel == (current?.name ?? '-')) {
+      return;
+    }
     playerErrors.add(PlayerErrorEntry(
       DateTime.now(),
       current?.name ?? '-',
-      text.length > 200 ? text.substring(0, 200) : text,
+      text,
     ));
     if (playerErrors.length > 30) playerErrors.removeAt(0);
   }
 
   void _onPlayerError(String err) {
     _logPlayerError(err);
+    // Yayin surerken gelen tek tuk cozme/sarma hatasi: yeniden acma. Gercek
+    // takilma ve donmayi bekci yakalar.
+    if (isTransientPlayerError(err)) return;
+    // Onceki yayindan kalan ya da ayni kopmanin ikinci, ucuncu hatasi: bir kopma
+    // tek deneme sayilir, calisan yedek adres de bozulmaz.
+    if (_openedSeq != _openSeq || reconnectWaiting || _slept) return;
     _stableTimer?.cancel();
     final c = current;
     if (c != null &&
@@ -2306,8 +2376,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// (ilk bekleme ayardaki sure, sonrakiler iki kati, en cok 20 sn) yeniden dener.
   /// Zamanlama yapildiysa true doner.
   bool _scheduleReconnect() {
+    if (reconnectWaiting) return true;
     final c = current;
     if (c == null ||
+        _slept ||
         !shouldReconnect(
           enabled: settings.autoReconnect,
           live: c.type == ContentType.live,
@@ -2370,6 +2442,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(player.pause());
       return;
     }
+    if (_slept) return;
     _offlineWaits = 0;
     reconnectWaiting = false;
     reconnectCount++;
@@ -2652,6 +2725,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void _armStable() {
     _stableTimer?.cancel();
     _stableTimer = Timer(const Duration(seconds: 30), () {
+      // Goruntu hic gelmediyse yayin "kararli" degildir: sayac sifirlanmaz.
+      if (current == null) return;
+      if (!_advancedOnce) {
+        _armStable();
+        return;
+      }
       _reconnectUsed = 0;
       if (reconnecting) {
         reconnecting = false;
@@ -2757,8 +2836,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Oynatmayi durdurur (film/dizi sayfasindan cikinca).
   Future<void> stopPlayback() async {
-    _openSeq++;
     _flushProgress(markWatched: true);
+    _openSeq++;
     _reconnectTimer?.cancel();
     _stableTimer?.cancel();
     reconnecting = false;

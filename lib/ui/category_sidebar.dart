@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../services/live_cats.dart';
+import '../services/text_fold.dart';
 import '../state/app_state.dart';
 import 'reorder_sheet.dart';
 
@@ -194,10 +195,10 @@ class _CategorySidebarState extends State<CategorySidebar> {
   /// tam adlariyla tek duz liste (ulkeye gore yeniden gruplanmaz).
   Widget _buildFlat(BuildContext context, AppState app) {
     final live = app.section == ContentType.live;
-    final q = _q.trim().toLowerCase();
+    final q = searchFold(_q.trim());
     final cats = [
       for (final e in app.liveCats)
-        if (q.isEmpty || e.name.toLowerCase().contains(q)) e,
+        if (q.isEmpty || searchFold(e.name).contains(q)) e,
     ];
     final fixed = <Widget>[
       _favoritesRow(context, app),
@@ -292,14 +293,14 @@ class _CategorySidebarState extends State<CategorySidebar> {
     if (app.section == ContentType.live || app.lazySection) {
       return _buildFlat(context, app);
     }
-    final q = _q.trim().toLowerCase();
+    final q = searchFold(_q.trim());
 
     final nodes = <Widget>[];
     for (final n in app.tree) {
-      final countryHit = q.isEmpty || n.name.toLowerCase().contains(q);
+      final countryHit = q.isEmpty || searchFold(n.name).contains(q);
       final cats = [
         for (final e in n.cats)
-          if (countryHit || e.name.toLowerCase().contains(q)) e,
+          if (countryHit || searchFold(e.name).contains(q)) e,
       ];
       if (!countryHit && cats.isEmpty) continue;
       final here = app.country == n.name;
