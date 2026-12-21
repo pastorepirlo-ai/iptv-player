@@ -9,7 +9,10 @@ void main() {
   test('oynaticidaki Video bileseni yuksek kaliteli olcekleme ister', () {
     final src = File('lib/ui/player_view.dart').readAsStringSync();
     expect(RegExp(r'Video\(').allMatches(src).length, 1);
-    expect(src.contains('filterQuality: FilterQuality.high'), isTrue);
+    // Kalite ayardan gelir (varsayilan yuksek: test/upscale_test.dart); sabit
+    // dusuk kalite yazilmamali ve ayar baglantisi silinmemeli.
+    expect(src.contains('filterQuality: upscaleQuality(app.settings.upscale)'), isTrue);
+    expect(src.contains('FilterQuality.low'), isFalse);
   });
 
   test('uygulamada baska Video bileseni yok (hepsi player_view uzerinden)', () {
