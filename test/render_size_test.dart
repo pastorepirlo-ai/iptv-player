@@ -3,6 +3,22 @@ import 'package:iptv_player/services/render_size.dart';
 
 void main() {
   group('renderSizeFor', () {
+    test('ayni oranli 720p, 1080p ve 4K ayni boyutta cizilir (geciste yuzey degismez)', () {
+      for (final (w, h) in [(1280, 720), (1920, 1080), (3840, 2160)]) {
+        expect(
+          renderSizeFor(
+            videoW: w,
+            videoH: h,
+            boxW: 2560,
+            boxH: 1600,
+            maxW: kRenderMaxWidthWindows,
+            maxH: kRenderMaxHeightWindows,
+          ),
+          const RenderSize(2560, 1440),
+        );
+      }
+    });
+
     test('Windows ust siniri: 4K ekranda 1080p yayin 4K cizilir', () {
       expect(
         renderSizeFor(

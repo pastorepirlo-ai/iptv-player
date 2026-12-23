@@ -194,6 +194,40 @@ def patch_android(s):
 
 
 def patch_native(s):
+    s = _swap(
+        s,
+        "  /// [StreamSubscription] for listening to video [Rect].\n",
+        f"  /// {MARK}: videonun (en, boy) cizilecegi boyut [en, boy]; null donerse\n"
+        "  /// kendi boyutunda cizilir. Kanal gecisinde yuzey iki kez (once video, sonra\n"
+        "  /// ekran boyutu) yeniden kurulmasin diye boyut burada sorulur.\n"
+        "  List<int>? Function(int width, int height)? surfaceFit;\n\n"
+        "  /// [StreamSubscription] for listening to video [Rect].\n",
+        1,
+        "alan",
+    )
+    s = _swap(
+        s,
+        "        videoParamsWidth = width;\n"
+        "        videoParamsHeight = height;\n\n"
+        "        await _channel.invokeMethod(\n"
+        "          'VideoOutputManager.SetSize',\n"
+        "          {\n"
+        "            'handle': handle.toString(),\n"
+        "            'width': width.toString(),\n"
+        "            'height': height.toString(),\n",
+        "        videoParamsWidth = width;\n"
+        "        videoParamsHeight = height;\n\n"
+        "        final fit = surfaceFit?.call(width, height);\n"
+        "        final useFit = fit != null && fit.length == 2 && fit[0] > 1 && fit[1] > 1;\n"
+        "        await _channel.invokeMethod(\n"
+        "          'VideoOutputManager.SetSize',\n"
+        "          {\n"
+        "            'handle': handle.toString(),\n"
+        "            'width': (useFit ? fit[0] : width).toString(),\n"
+        "            'height': (useFit ? fit[1] : height).toString(),\n",
+        1,
+        "video boyutu",
+    )
     return _swap(
         s,
         "    if (this.width == width && this.height == height) {\n"

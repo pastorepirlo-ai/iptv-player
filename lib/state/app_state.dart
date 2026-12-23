@@ -2972,14 +2972,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _surfaceFitSet = false;
 
-  /// Android: video eklentisine cizim yuzeyi boyutunu sorma islevini verir
-  /// (alan, tool/patch_media_kit.py ile eklenir). Boyut, yayin acilirken bir kez
-  /// belirlenir; oynarken yuzey yeniden kurulmaz.
+  /// Video eklentisine cizim yuzeyi boyutunu sorma islevini verir (alan,
+  /// tool/patch_media_kit.py ile eklenir). Android'de boyut yayin acilirken bir
+  /// kez belirlenir; oynarken yuzey yeniden kurulmaz. Windows'ta kanal gecisinde
+  /// yuzey dogrudan ekran boyutunda kalir: her yeniden kurulus ekran karti bellegi
+  /// sizdirir (gecis basina 30-50 MB olculdu).
   void _attachSurfaceFit() {
-    if (!Platform.isAndroid || _surfaceFitSet) return;
+    if (!(Platform.isAndroid || Platform.isWindows) || _surfaceFitSet) return;
     _surfaceFitSet = true;
     unawaited(video.platform.future.then((c) {
-      (c as dynamic).surfaceFit = _androidSurfaceFit;
+      (c as dynamic).surfaceFit = Platform.isWindows ? _windowsSurfaceFit : _androidSurfaceFit;
     }).catchError((Object _) {
       // Alan yoksa video kendi boyutunda cizilir.
     }));
@@ -3001,6 +3003,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return r == null ? null : [r.width, r.height];
   }
 
+  List<int>? _windowsSurfaceFit(int videoW, int videoH) {
+    final r = _windowsRenderSize(videoW, videoH);
+    return r == null ? null : [r.width, r.height];
+  }
+
+  RenderSize? _windowsRenderSize(int videoW, int videoH) => _wantsFit
+      ? renderSizeFor(
+          videoW: videoW,
+          videoH: videoH,
+          boxW: _boxW,
+          boxH: _boxH,
+          cover: scaleMode == ScaleMode.fill,
+          maxW: kRenderMaxWidthWindows,
+          maxH: kRenderMaxHeightWindows,
+        )
+      : null;
+
   void _scheduleRenderSize() {
     if (!Platform.isWindows) return;
     _renderTimer?.cancel();
@@ -3009,17 +3028,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _applyRenderSize() async {
     try {
-      final want = _wantsFit
-          ? renderSizeFor(
-              videoW: player.state.width ?? 0,
-              videoH: player.state.height ?? 0,
-              boxW: _boxW,
-              boxH: _boxH,
-              cover: scaleMode == ScaleMode.fill,
-              maxW: kRenderMaxWidthWindows,
-              maxH: kRenderMaxHeightWindows,
-            )
-          : null;
+      final want = _windowsRenderSize(player.state.width ?? 0, player.state.height ?? 0);
       if (want == _renderApplied) return;
       _renderApplied = want;
       await video.setSize(width: want?.width, height: want?.height);
