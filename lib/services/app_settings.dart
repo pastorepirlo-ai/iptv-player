@@ -50,7 +50,7 @@ class AppSettings {
     this.epgShiftHours = 0,
     this.hwdec = HwDec.auto,
     this.deinterlace = false,
-    this.renderFit = false,
+    this.sharpLive = true,
     this.sharpVod = true,
     this.audioLang,
     this.subLang,
@@ -107,11 +107,12 @@ class AppSettings {
   /// Goruntu serit (deinterlace) filtresi.
   final bool deinterlace;
 
-  /// Windows, deneysel: mpv goruntuyu ekrandaki boyutta cizer (varsayilan kapali).
-  final bool renderFit;
+  /// Windows: canli yayini da mpv ekran boyutunda, keskin suzgecle cizer. Eski
+  /// deneysel `renderFit` anahtarinin yerini alir; onun kayitli degeri okunmaz.
+  final bool sharpLive;
 
   /// Film ve dizide goruntuyu mpv ekran boyutunda, keskin suzgecle cizer
-  /// (Windows ve Android). Canli yayina dokunmaz.
+  /// (Windows ve Android). Canli yayin icin bkz. [sharpLive].
   final bool sharpVod;
 
   /// Varsayilan ses ve altyazi dili ([kLangChoices] anahtari, null: otomatik).
@@ -174,7 +175,7 @@ class AppSettings {
     int? epgShiftHours,
     HwDec? hwdec,
     bool? deinterlace,
-    bool? renderFit,
+    bool? sharpLive,
     bool? sharpVod,
     String? audioLang,
     bool clearAudioLang = false,
@@ -211,7 +212,7 @@ class AppSettings {
         epgShiftHours: epgShiftHours ?? this.epgShiftHours,
         hwdec: hwdec ?? this.hwdec,
         deinterlace: deinterlace ?? this.deinterlace,
-        renderFit: renderFit ?? this.renderFit,
+        sharpLive: sharpLive ?? this.sharpLive,
         sharpVod: sharpVod ?? this.sharpVod,
         audioLang: clearAudioLang ? null : (audioLang ?? this.audioLang),
         subLang: clearSubLang ? null : (subLang ?? this.subLang),
@@ -259,7 +260,7 @@ class AppSettings {
         'epgShiftHours': epgShiftHours,
         'hwdec': hwdec.name,
         'deinterlace': deinterlace,
-        'renderFit': renderFit,
+        'sharpLive': sharpLive,
         'sharpVod': sharpVod,
         'audioLang': audioLang,
         'subLang': subLang,
@@ -315,7 +316,6 @@ class AppSettings {
       final legacySw = j['softwareDecode'];
       final ff = j['ffReconnect'];
       final di = j['deinterlace'];
-      final rf = j['renderFit'];
       return AppSettings(
         autoPlayNext: auto is bool ? auto : d.autoPlayNext,
         skipSeconds: skip is int && kSkipChoices.contains(skip) ? skip : d.skipSeconds,
@@ -336,7 +336,7 @@ class AppSettings {
             _clampInt(j['epgShiftHours'], kMinEpgShift, kMaxEpgShift, d.epgShiftHours),
         hwdec: HwDec.fromName(hw) ?? (legacySw == true ? HwDec.software : d.hwdec),
         deinterlace: di is bool ? di : d.deinterlace,
-        renderFit: rf is bool ? rf : d.renderFit,
+        sharpLive: j['sharpLive'] is bool ? j['sharpLive'] as bool : d.sharpLive,
         sharpVod: j['sharpVod'] is bool ? j['sharpVod'] as bool : d.sharpVod,
         audioLang: validLang(j['audioLang']),
         subLang: validLang(j['subLang']),

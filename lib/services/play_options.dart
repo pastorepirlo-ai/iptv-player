@@ -353,17 +353,17 @@ Map<String, String> extraProps({
   required RenderQuality quality,
   required bool passthrough,
   required bool windows,
-  bool sharpVod = false,
+  bool sharp = false,
   Map<String, String> custom = const {},
 }) {
   final m = <String, String>{};
   if (hdr != HdrTone.auto) m['tone-mapping'] = hdr.mpvValue;
   if (peak > 0) m['target-peak'] = '$peak';
   // media_kit, mpv'nin kalite ayarlarini kapatir (scale/dscale=bilinear,
-  // correct-downscaling=no, dither=no). Film ve dizide geri acilir. Olcekleme
-  // yalnizca goruntu ekran boyutunda cizilirken etkilidir; canli yayin kendi
-  // boyutunda cizilir.
-  if (sharpVod) {
+  // correct-downscaling=no, dither=no). Burada geri acilir. Olcekleme yalnizca
+  // goruntu ekran boyutunda cizilirken etkilidir (Android'de canli yayin kendi
+  // boyutunda cizilir).
+  if (sharp) {
     m['scale'] = 'spline36';
     m['dscale'] = 'catmull_rom';
     m['correct-downscaling'] = 'yes';

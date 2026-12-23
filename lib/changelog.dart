@@ -8,6 +8,10 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.27', '2026-12-23', [
+    'Windows: canlı kanallar da tam ekranda daha keskin; en çok 1080p ve altındaki kanallarda fark edilir. '
+        'Kasma olursa Ayarlar → Oynatıcı → "Canlı kanallarda keskin görüntü" kapatılabilir.',
+  ]),
   ChangelogEntry('0.3.26', '2026-12-23', [
     'Windows: kanallar arasında hızlı geçerken uygulamanın kapanması giderildi. Hata video eklentisindeydi; '
         'görüntü boyutu değişirken oluşuyordu. Aynı eklentideki ekran kartı belleği sızıntısı da kapatıldı.',

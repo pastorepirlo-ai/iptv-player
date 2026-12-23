@@ -31,10 +31,10 @@ class RenderSize {
 const int kRenderMaxWidth = 2560;
 const int kRenderMaxHeight = 1440;
 
-/// Film ve dizide (Windows) ust sinir: 4K ekran ya da televizyonda da mpv'nin
+/// Windows'ta ust sinir: 4K ekran ya da televizyonda da mpv'nin
 /// kendi olcekleyicisi kullanilir.
-const int kRenderMaxWidthVod = 3840;
-const int kRenderMaxHeightVod = 2160;
+const int kRenderMaxWidthWindows = 3840;
+const int kRenderMaxHeightWindows = 2160;
 
 /// Bundan dar bir alan gecici sayilir (pencere kucultulmus olabilir).
 const int kRenderMinWidth = 320;

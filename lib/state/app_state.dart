@@ -975,7 +975,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       quality: now.renderQuality,
       passthrough: now.passthrough,
       windows: Platform.isWindows,
-      sharpVod: now.sharpVod,
+      sharp: now.sharpVod || (Platform.isWindows && now.sharpLive),
       custom: parseMpvArgs(now.mpvArgs).props,
     );
     final base = withRewind(_eff.buffer, now.liveRewindMin);
@@ -2938,8 +2938,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   RenderSize? _renderApplied;
 
   /// Oynatici alaninin fiziksel piksel boyutu (arayuz bildirir). Yalnizca
-  /// Windows'ta, film ve dizide ([_wantsFit]) ya da "Goruntuyu ekran boyutunda
-  /// ciz" (deneysel) acikken cizim boyutu degisir.
+  /// Windows'ta, keskin cizim ([_wantsFit]) acikken cizim boyutu degisir.
   void updateRenderBox(double wPx, double hPx) {
     if (!Platform.isWindows || !wPx.isFinite || !hPx.isFinite) return;
     if ((wPx - _boxW).abs() < 2 && (hPx - _boxH).abs() < 2) return;
@@ -2962,10 +2961,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  /// Oynayan icerik film/dizi mi ve ekran boyutunda keskin cizim acik mi?
+  /// Oynayan icerik icin ekran boyutunda keskin cizim acik mi? Canli yayinda
+  /// yalnizca Windows'ta (Android cihazlarda denenmedi).
   bool get _wantsFit {
     final c = current;
-    return settings.sharpVod && c != null && c.type != ContentType.live;
+    if (c == null) return false;
+    if (c.type == ContentType.live) return Platform.isWindows && settings.sharpLive;
+    return settings.sharpVod;
   }
 
   bool _surfaceFitSet = false;
@@ -3007,15 +3009,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _applyRenderSize() async {
     try {
-      final want = settings.renderFit || _wantsFit
+      final want = _wantsFit
           ? renderSizeFor(
               videoW: player.state.width ?? 0,
               videoH: player.state.height ?? 0,
               boxW: _boxW,
               boxH: _boxH,
               cover: scaleMode == ScaleMode.fill,
-              maxW: _wantsFit ? kRenderMaxWidthVod : kRenderMaxWidth,
-              maxH: _wantsFit ? kRenderMaxHeightVod : kRenderMaxHeight,
+              maxW: kRenderMaxWidthWindows,
+              maxH: kRenderMaxHeightWindows,
             )
           : null;
       if (want == _renderApplied) return;

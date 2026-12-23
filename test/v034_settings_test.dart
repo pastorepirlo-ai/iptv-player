@@ -178,7 +178,7 @@ void main() {
           quality: q,
           passthrough: pass,
           windows: win,
-          sharpVod: vod,
+          sharp: vod,
           custom: custom,
         );
 

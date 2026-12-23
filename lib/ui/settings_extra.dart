@@ -300,13 +300,13 @@ class PlayerExtraSettings extends StatelessWidget {
         if (Platform.isWindows)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Canlı yayını da ekran boyutunda çiz (deneysel)'),
+            title: const Text('Canlı kanallarda keskin görüntü'),
             subtitle: const Text(
-              'Büyük ekranda bulanıklığı azaltmayı dener. Kasma ya da donma olursa kapat. '
-              'Kanal ya da pencere boyutu değişince etkili olur.',
+              'Kanallar tam ekrana daha keskin bir yöntemle büyütülür. '
+              'Kasma ya da donma olursa kapat.',
             ),
-            value: s.renderFit,
-            onChanged: (v) => app.updateSettings(s.copyWith(renderFit: v)),
+            value: s.sharpLive,
+            onChanged: (v) => app.updateSettings(s.copyWith(sharpLive: v)),
           ),
         const Divider(height: 32),
         const Text('HDR ve görüntü kalitesi', style: _heading),
