@@ -175,16 +175,19 @@ def patch_android(s):
     )
     s = _swap(s, "        final int width;\n        final int height;\n",
               "        int width;\n        int height;\n", 1, "degisken")
+    # Yayimlanan 1.3.1: hesaptan hemen sonra "ayni boyut mu" denetimi gelir;
+    # istenen boyut ondan once uygulanmali.
     return _swap(
         s,
-        "          height = event.dw ?? 0;\n        }\n\n        await _channel.invokeMethod(\n",
+        "          height = event.dw ?? 0;\n        }\n\n"
+        "        final isZero = width == 0 || height == 0;\n",
         "          height = event.dw ?? 0;\n        }\n\n"
         "        final fit = surfaceFit?.call(width, height);\n"
         "        if (fit != null && fit.length == 2 && fit[0] > 1 && fit[1] > 1) {\n"
         "          width = fit[0];\n"
         "          height = fit[1];\n"
         "        }\n\n"
-        "        await _channel.invokeMethod(\n",
+        "        final isZero = width == 0 || height == 0;\n",
         1,
         "boyut",
     )
