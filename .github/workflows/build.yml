@@ -57,6 +57,10 @@ jobs:
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
 
+      # Video eklentisindeki hatalar (cokme, bellek) ve Android cizim boyutu.
+      - name: media_kit_video duzeltmesi
+        run: python3 tool/patch_media_kit.py
+
       # Hata ve uyari derlemeyi durdurur; yalnizca "info" duzeyindeki oneriler durdurmaz.
       - name: Analiz
         run: flutter analyze --no-fatal-infos
@@ -102,6 +106,10 @@ jobs:
         run: Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
 
       - run: flutter pub get
+
+      # Hizli kanal gecisinde uygulamayi kapatan eklenti hatasi burada duzeltilir.
+      - name: media_kit_video duzeltmesi
+        run: python tool/patch_media_kit.py
 
       # Windows'a ozgu dosya yolu ve guncelleme kodu da gercek Windows'ta sinanir.
       - name: Test

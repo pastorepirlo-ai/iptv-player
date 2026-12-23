@@ -82,61 +82,74 @@ class _VersionDialogState extends State<_VersionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // Dugmeler de duruma bagli: tum pencere dinler. Kurulum surerken (dosyalar
+    // degisirken) pencere kapanmaz; indirirken kapatmak indirmeyi iptal eder.
+    return ListenableBuilder(
+      listenable: _u,
+      builder: (context, _) => PopScope(
+        canPop: _u.phase != UpdatePhase.installing,
+        child: _dialog(context),
+      ),
+    );
+  }
+
+  Widget _dialog(BuildContext context) {
     return AlertDialog(
       title: const Text(kAppName),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
-          child: ListenableBuilder(
-            listenable: _u,
-            builder: (context, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Sürüm $kAppVersion (derleme $kAppBuild)',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                if (widget.notice != null) ...[
-                  const SizedBox(height: 6),
-                  Text(widget.notice!),
-                ],
-                if (_u.platform != null) ...[
-                  const SizedBox(height: 10),
-                  _update(context),
-                  const SizedBox(height: 6),
-                  OutlinedButton(
-                    onPressed: _u.busy ? null : _u.check,
-                    child: const Text('Güncellemeleri denetle'),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                for (final e in kChangelog) ...[
-                  Text(
-                    '${e.version} · ${e.date}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white70,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final item in e.items)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text('• $item', style: const TextStyle(fontSize: 13)),
-                    ),
-                  const SizedBox(height: 12),
-                ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Sürüm $kAppVersion (derleme $kAppBuild)',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (widget.notice != null) ...[
+                const SizedBox(height: 6),
+                Text(widget.notice!),
               ],
-            ),
+              if (_u.platform != null) ...[
+                const SizedBox(height: 10),
+                _update(context),
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: _u.busy ? null : _u.check,
+                  child: const Text('Güncellemeleri denetle'),
+                ),
+              ],
+              const SizedBox(height: 14),
+              for (final e in kChangelog) ...[
+                Text(
+                  '${e.version} · ${e.date}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final item in e.items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text('• $item', style: const TextStyle(fontSize: 13)),
+                  ),
+                const SizedBox(height: 12),
+              ],
+            ],
           ),
         ),
       ),
       actions: [
         TextButton(
-          onPressed: _u.busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('Kapat'),
+          onPressed: _u.phase == UpdatePhase.installing
+              ? null
+              : () => Navigator.of(context).pop(),
+          child: Text(
+            _u.phase == UpdatePhase.downloading ? 'İptal' : 'Kapat',
+          ),
         ),
       ],
     );

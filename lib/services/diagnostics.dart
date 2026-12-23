@@ -73,7 +73,7 @@ String buildDiagnosticReport({
         'özel User-Agent=${settings.userAgent == null ? 'yok' : 'var'}, '
         'otomatik güncelleme: EPG=${settings.epgRefreshHours} sa, liste=${settings.listRefreshHours} sa, '
         'geri sarma=${settings.liveRewindMin} dk, HDR=${settings.hdrTone.name}, '
-        'tepe parlaklık=${settings.targetPeak}, kalite=${settings.renderQuality.name}, büyütme=${settings.upscale.name}, '
+        'tepe parlaklık=${settings.targetPeak}, kalite=${settings.renderQuality.name}, büyütme=${settings.upscale.name}, film keskin=${settings.sharpVod ? 'açık' : 'kapalı'}, '
         'bit akışı=${settings.passthrough}, ses aygıtı=${settings.audioDevice == null ? 'varsayılan' : 'seçili'}, '
         'özel mpv satırı=${_mpvLineCount(settings.mpvArgs)}, '
         'oynatma modu=${settings.playMode.name}');

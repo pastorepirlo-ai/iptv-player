@@ -113,6 +113,25 @@ void main() {
     expect(dir.listSync(), isEmpty);
   });
 
+  test('indirirken pencere kapanirsa indirme durur, kurulum cagrilmaz', () async {
+    final installed = <File>[];
+    final c = make(digest: good, installed: installed);
+    await c.check();
+    final job = c.downloadAndInstall();
+    c.dispose();
+    await job;
+    expect(installed, isEmpty);
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('denetim surerken pencere kapanirsa hata olmaz', () async {
+    final c = make(digest: good);
+    final job = c.check();
+    c.dispose();
+    await job;
+    expect(c.phase, UpdatePhase.available);
+  });
+
   test('SHA-256 degeri yoksa kurulum cagrilmaz', () async {
     final installed = <File>[];
     final c = make(digest: null, installed: installed);

@@ -286,10 +286,20 @@ class PlayerExtraSettings extends StatelessWidget {
           '"Normal"i dene. Yayının kendi kalitesine dokunmaz.',
           style: _hint,
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Film ve dizilerde keskin görüntü'),
+          subtitle: const Text(
+            'Görüntü büyük ekrana daha keskin bir yöntemle büyütülür. Film kasıyorsa kapat. '
+            'Sonraki film ya da bölümde etkili olur.',
+          ),
+          value: s.sharpVod,
+          onChanged: (v) => app.updateSettings(s.copyWith(sharpVod: v)),
+        ),
         if (Platform.isWindows)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Görüntüyü ekran boyutunda çiz (deneysel)'),
+            title: const Text('Canlı yayını da ekran boyutunda çiz (deneysel)'),
             subtitle: const Text(
               'Büyük ekranda bulanıklığı azaltmayı dener. Kasma ya da donma olursa kapat. '
               'Kanal ya da pencere boyutu değişince etkili olur.',

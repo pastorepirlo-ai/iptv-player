@@ -8,6 +8,15 @@ class ChangelogEntry {
 }
 
 const List<ChangelogEntry> kChangelog = [
+  ChangelogEntry('0.3.26', '2026-12-23', [
+    'Windows: kanallar arasında hızlı geçerken uygulamanın kapanması giderildi. Hata video eklentisindeydi; '
+        'görüntü boyutu değişirken oluşuyordu. Aynı eklentideki ekran kartı belleği sızıntısı da kapatıldı.',
+    'Film ve diziler büyük ekranda daha keskin: görüntü artık ekran boyutunda çiziliyor (Windows ve Android). '
+        'Kasma olursa Ayarlar → Oynatıcı → "Film ve dizilerde keskin görüntü" kapatılabilir. Canlı yayın değişmedi.',
+    'Film bilgisi bir kez alınamazsa sayfa yeniden açılınca tekrar isteniyor.',
+    'Güncelleme indirilirken pencere kapatılırsa indirme iptal ediliyor; önceden arkada sürüp uygulamayı '
+        'habersiz yeniden başlatabiliyordu.',
+  ]),
   ChangelogEntry('0.3.25', '2026-12-22', [
     'Windows: tam ekranda oyuncuların ve hareketli kenarların titremesi giderildi. Geçmeli (1080i) yayınlar artık '
         'kendiliğinden tanınıp düzeltiliyor ve saniyede 50 kare akıcılıkla gösteriliyor.',

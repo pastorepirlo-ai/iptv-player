@@ -45,10 +45,19 @@ class UpdateController extends ChangeNotifier {
       phase == UpdatePhase.downloading ||
       phase == UpdatePhase.installing;
 
+  /// Pencere kapandi: indirme durur, kurulum baslamaz.
+  bool _closed = false;
+
+  @override
+  void dispose() {
+    _closed = true;
+    super.dispose();
+  }
+
   void _set(UpdatePhase p, {String? msg}) {
     phase = p;
     message = msg;
-    notifyListeners();
+    if (!_closed) notifyListeners();
   }
 
   Future<void> check() async {
@@ -91,9 +100,12 @@ class UpdateController extends ChangeNotifier {
     try {
       final dir = await _workDir(p);
       final file = await _service.download(a, dir, onProgress: (got, total) {
+        // Hata, indirmeyi keser ve yarim dosyayi sildirir.
+        if (_closed) throw const UpdateException('İndirme iptal edildi');
         progress = total == 0 ? 0 : got / total;
         notifyListeners();
       });
+      if (_closed) return;
       _set(UpdatePhase.installing);
       await _installer(file, r, p);
       // Android'de kurulum ekrani acildi; Windows'ta bu satira gelinmez.

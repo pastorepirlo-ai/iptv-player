@@ -51,6 +51,7 @@ class AppSettings {
     this.hwdec = HwDec.auto,
     this.deinterlace = false,
     this.renderFit = false,
+    this.sharpVod = true,
     this.audioLang,
     this.subLang,
     this.stallSeconds = kDefaultStallSeconds,
@@ -108,6 +109,10 @@ class AppSettings {
 
   /// Windows, deneysel: mpv goruntuyu ekrandaki boyutta cizer (varsayilan kapali).
   final bool renderFit;
+
+  /// Film ve dizide goruntuyu mpv ekran boyutunda, keskin suzgecle cizer
+  /// (Windows ve Android). Canli yayina dokunmaz.
+  final bool sharpVod;
 
   /// Varsayilan ses ve altyazi dili ([kLangChoices] anahtari, null: otomatik).
   final String? audioLang;
@@ -170,6 +175,7 @@ class AppSettings {
     HwDec? hwdec,
     bool? deinterlace,
     bool? renderFit,
+    bool? sharpVod,
     String? audioLang,
     bool clearAudioLang = false,
     String? subLang,
@@ -206,6 +212,7 @@ class AppSettings {
         hwdec: hwdec ?? this.hwdec,
         deinterlace: deinterlace ?? this.deinterlace,
         renderFit: renderFit ?? this.renderFit,
+        sharpVod: sharpVod ?? this.sharpVod,
         audioLang: clearAudioLang ? null : (audioLang ?? this.audioLang),
         subLang: clearSubLang ? null : (subLang ?? this.subLang),
         stallSeconds: stallSeconds ?? this.stallSeconds,
@@ -253,6 +260,7 @@ class AppSettings {
         'hwdec': hwdec.name,
         'deinterlace': deinterlace,
         'renderFit': renderFit,
+        'sharpVod': sharpVod,
         'audioLang': audioLang,
         'subLang': subLang,
         'stallSeconds': stallSeconds,
@@ -329,6 +337,7 @@ class AppSettings {
         hwdec: HwDec.fromName(hw) ?? (legacySw == true ? HwDec.software : d.hwdec),
         deinterlace: di is bool ? di : d.deinterlace,
         renderFit: rf is bool ? rf : d.renderFit,
+        sharpVod: j['sharpVod'] is bool ? j['sharpVod'] as bool : d.sharpVod,
         audioLang: validLang(j['audioLang']),
         subLang: validLang(j['subLang']),
         stallSeconds: j['stallSeconds'] is int && kStallChoices.contains(j['stallSeconds'])

@@ -353,11 +353,15 @@ Map<String, String> extraProps({
   required RenderQuality quality,
   required bool passthrough,
   required bool windows,
+  bool sharpVod = false,
   Map<String, String> custom = const {},
 }) {
   final m = <String, String>{};
   if (hdr != HdrTone.auto) m['tone-mapping'] = hdr.mpvValue;
   if (peak > 0) m['target-peak'] = '$peak';
+  // Yalnizca goruntu ekran boyutunda cizilirken etkilidir; kendi boyutunda
+  // cizilen (canli) yayinda mpv buyutme yapmaz.
+  if (sharpVod) m['scale'] = 'spline36';
   if (quality == RenderQuality.high) {
     m['scale'] = 'ewa_lanczossharp';
     m['cscale'] = 'ewa_lanczossharp';

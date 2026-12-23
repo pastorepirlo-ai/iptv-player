@@ -135,14 +135,42 @@ class _Details extends StatelessWidget {
     }
 
     if (cur == null) return const SizedBox.shrink();
-    final app = context.read<AppState>();
+    return _MovieDetails(key: ValueKey(cur.key), item: cur);
+  }
+}
+
+/// Oynayan filmin bilgisi. Istek yalnizca sayfa ya da film degisince yapilir:
+/// izleme sayfasi oynatma boyunca sik cizilir, alinamayan bilgi her cizimde
+/// yeniden istenmemeli.
+class _MovieDetails extends StatefulWidget {
+  const _MovieDetails({super.key, required this.item});
+
+  final Channel item;
+
+  @override
+  State<_MovieDetails> createState() => _MovieDetailsState();
+}
+
+class _MovieDetailsState extends State<_MovieDetails> {
+  Future<ItemInfo?>? _info;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.item.type == ContentType.movie) {
+      _info = context.read<AppState>().movieInfo(widget.item);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return FutureBuilder<ItemInfo?>(
-      future: cur.type == ContentType.movie ? app.movieInfo(cur) : null,
+      future: _info,
       builder: (context, snap) => ListView(
         padding: const EdgeInsets.all(16),
         children: [
           ItemDetails(
-            base: cur,
+            base: widget.item,
             info: snap.data,
             loading: snap.connectionState == ConnectionState.waiting,
           ),

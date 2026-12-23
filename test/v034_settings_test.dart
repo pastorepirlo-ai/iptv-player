@@ -169,6 +169,7 @@ void main() {
       RenderQuality q = RenderQuality.standard,
       bool pass = false,
       bool win = true,
+      bool vod = false,
       Map<String, String> custom = const {},
     }) =>
         extraProps(
@@ -177,11 +178,17 @@ void main() {
           quality: q,
           passthrough: pass,
           windows: win,
+          sharpVod: vod,
           custom: custom,
         );
 
     test('varsayilanlarda hicbir secenek yazilmaz (mpv varsayilani korunur)', () {
       expect(f(), isEmpty);
+    });
+
+    test('film keskinligi: spline36, Kalite secimi onceliklidir', () {
+      expect(f(vod: true), {'scale': 'spline36'});
+      expect(f(vod: true, q: RenderQuality.high)['scale'], 'ewa_lanczossharp');
     });
 
     test('HDR, tepe parlaklik, kalite, gecis', () {

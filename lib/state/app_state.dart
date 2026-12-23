@@ -30,6 +30,7 @@ import '../services/playlist_fetch.dart';
 import '../services/recents.dart';
 import '../services/refresh_policy.dart';
 import '../services/render_size.dart';
+import '../services/retry_cache.dart';
 import '../services/secret_store.dart';
 import '../services/session_trace.dart';
 import '../services/secrets.dart';
@@ -974,6 +975,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       quality: now.renderQuality,
       passthrough: now.passthrough,
       windows: Platform.isWindows,
+      sharpVod: now.sharpVod,
       custom: parseMpvArgs(now.mpvArgs).props,
     );
     final base = withRewind(_eff.buffer, now.liveRewindMin);
@@ -1946,15 +1948,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (api == null || id == null) return const SeriesData([], null);
     final data = await api.seriesData(id);
     if ((data.info?.plot ?? series.plot) != null) return data;
-    final extra = await _seriesTmdb.putIfAbsent(
+    final extra = await _seriesTmdb.get(
       series.key,
       () => _tmdbLookup(series.name, data.info?.year ?? series.year, tv: true),
     );
     return SeriesData(data.episodes, mergeInfo(data.info, extra));
   }
 
-  final Map<String, Future<ItemInfo?>> _infoFutures = {};
-  final Map<String, Future<ItemInfo?>> _seriesTmdb = {};
+  final RetryCache<ItemInfo> _infoFutures = RetryCache<ItemInfo>();
+  final RetryCache<ItemInfo> _seriesTmdb = RetryCache<ItemInfo>();
 
   /// TMDb anahtari (yalnizca bellekte; kalici kopya guvenli depoda).
   String? _tmdbKey;
@@ -1985,35 +1987,44 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  /// Saglayici konu vermediyse TMDb'den alir; hata olursa null.
-  Future<ItemInfo?> _tmdbLookup(String name, String? year, {required bool tv}) async {
+  /// Saglayici konu vermediyse TMDb'den alir. Ikinci deger false ise istek
+  /// basarisiz oldu (sonuc saklanmaz, sonra yeniden denenir).
+  Future<(ItemInfo?, bool)> _tmdbLookup(String name, String? year,
+      {required bool tv}) async {
     final k = _tmdbKey;
-    if (k == null) return null;
+    if (k == null) return (null, true);
     try {
       final c = TmdbClient(k);
-      return tv ? await c.tv(name, yearHint: year) : await c.movie(name, yearHint: year);
+      final info =
+          tv ? await c.tv(name, yearHint: year) : await c.movie(name, yearHint: year);
+      return (info, true);
     } catch (_) {
-      return null;
+      return (null, false);
     }
   }
 
   /// Filmin konusu, turu ve oyunculari (yalnizca Xtream). Sonuc oturum
-  /// boyunca onbellekte tutulur; alinamazsa null.
+  /// boyunca onbellekte tutulur; alinamazsa null doner ve sayfa yeniden
+  /// acilinca tekrar denenir. Her cizimde degil, sayfa acilirken cagir.
   Future<ItemInfo?> movieInfo(Channel c) =>
-      _infoFutures.putIfAbsent(c.key, () => _loadMovieInfo(c));
+      _infoFutures.get(c.key, () => _loadMovieInfo(c));
 
-  Future<ItemInfo?> _loadMovieInfo(Channel c) async {
+  Future<(ItemInfo?, bool)> _loadMovieInfo(Channel c) async {
     ItemInfo? own;
+    var ok = true;
     final api = _api();
     final id = vodIdOf(c.url);
     if (api != null && id != null) {
       try {
         own = await api.vodInfo(id);
-      } catch (_) {}
+      } catch (_) {
+        ok = false;
+      }
     }
-    if ((own?.plot ?? c.plot) != null) return own;
-    final extra = await _tmdbLookup(c.name, own?.year ?? c.year, tv: false);
-    return mergeInfo(own, extra);
+    if ((own?.plot ?? c.plot) != null) return (own, ok);
+    final (extra, extraOk) =
+        await _tmdbLookup(c.name, own?.year ?? c.year, tv: false);
+    return (mergeInfo(own, extra), ok && extraOk);
   }
 
   String _two(int n) => n.toString().padLeft(2, '0');
@@ -2243,6 +2254,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _bufferingSince = null;
     _cacheBase = null;
     final seq = ++_openSeq;
+    _attachSurfaceFit();
     if (!alt && !auto && c.type != ContentType.series) _touchRecent(c);
     notifyListeners();
     final url = chooseStreamUrl(
@@ -2296,6 +2308,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await player.open(Media(url, httpHeaders: headers, start: start));
     if (seq != _openSeq) return;
     _openedSeq = seq;
+    // Film ile canli yayin ayni boyuttaysa boyut olayi gelmez; yine de guncelle.
+    _scheduleRenderSize();
     if (c.type == ContentType.live) _armStable();
   }
 
@@ -2924,8 +2938,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   RenderSize? _renderApplied;
 
   /// Oynatici alaninin fiziksel piksel boyutu (arayuz bildirir). Yalnizca
-  /// Windows'ta ve "Goruntuyu ekran boyutunda ciz" (deneysel) acikken cizim
-  /// boyutu degisir.
+  /// Windows'ta, film ve dizide ([_wantsFit]) ya da "Goruntuyu ekran boyutunda
+  /// ciz" (deneysel) acikken cizim boyutu degisir.
   void updateRenderBox(double wPx, double hPx) {
     if (!Platform.isWindows || !wPx.isFinite || !hPx.isFinite) return;
     if ((wPx - _boxW).abs() < 2 && (hPx - _boxH).abs() < 2) return;
@@ -2948,6 +2962,43 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  /// Oynayan icerik film/dizi mi ve ekran boyutunda keskin cizim acik mi?
+  bool get _wantsFit {
+    final c = current;
+    return settings.sharpVod && c != null && c.type != ContentType.live;
+  }
+
+  bool _surfaceFitSet = false;
+
+  /// Android: video eklentisine cizim yuzeyi boyutunu sorma islevini verir
+  /// (alan, tool/patch_media_kit.py ile eklenir). Boyut, yayin acilirken bir kez
+  /// belirlenir; oynarken yuzey yeniden kurulmaz.
+  void _attachSurfaceFit() {
+    if (!Platform.isAndroid || _surfaceFitSet) return;
+    _surfaceFitSet = true;
+    unawaited(video.platform.future.then((c) {
+      (c as dynamic).surfaceFit = _androidSurfaceFit;
+    }).catchError((Object _) {
+      // Alan yoksa video kendi boyutunda cizilir.
+    }));
+  }
+
+  List<int>? _androidSurfaceFit(int videoW, int videoH) {
+    if (!_wantsFit) return null;
+    final v = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+    if (v == null) return null;
+    final s = v.display.size.isEmpty ? v.physicalSize : v.display.size;
+    // Tam ekran yatay acilir: cihaz dik tutulurken de yatay boyut kullanilir.
+    final r = renderSizeFor(
+      videoW: videoW,
+      videoH: videoH,
+      boxW: s.longestSide,
+      boxH: s.shortestSide,
+      cover: scaleMode == ScaleMode.fill,
+    );
+    return r == null ? null : [r.width, r.height];
+  }
+
   void _scheduleRenderSize() {
     if (!Platform.isWindows) return;
     _renderTimer?.cancel();
@@ -2956,7 +3007,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _applyRenderSize() async {
     try {
-      final want = settings.renderFit
+      final want = settings.renderFit || _wantsFit
           ? renderSizeFor(
               videoW: player.state.width ?? 0,
               videoH: player.state.height ?? 0,
