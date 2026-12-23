@@ -13,6 +13,8 @@ const List<ChangelogEntry> kChangelog = [
         'görüntü boyutu değişirken oluşuyordu. Aynı eklentideki ekran kartı belleği sızıntısı da kapatıldı.',
     'Film ve diziler büyük ekranda daha keskin: görüntü artık ekran boyutunda çiziliyor (Windows ve Android). '
         'Kasma olursa Ayarlar → Oynatıcı → "Film ve dizilerde keskin görüntü" kapatılabilir. Canlı yayın değişmedi.',
+    '4K HDR filmler artık soluk ve karanlık görünmüyor; 4K görüntü ekrana sığdırılırken ince ayrıntılar '
+        'daha iyi korunuyor.',
     'Film bilgisi bir kez alınamazsa sayfa yeniden açılınca tekrar isteniyor.',
     'Güncelleme indirilirken pencere kapatılırsa indirme iptal ediliyor; önceden arkada sürüp uygulamayı '
         'habersiz yeniden başlatabiliyordu.',

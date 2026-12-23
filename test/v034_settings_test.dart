@@ -187,8 +187,20 @@ void main() {
     });
 
     test('film keskinligi: spline36, Kalite secimi onceliklidir', () {
-      expect(f(vod: true), {'scale': 'spline36'});
-      expect(f(vod: true, q: RenderQuality.high)['scale'], 'ewa_lanczossharp');
+      expect(f(vod: true), {
+        'scale': 'spline36',
+        'dscale': 'catmull_rom',
+        'correct-downscaling': 'yes',
+        'dither': 'fruit',
+        'tone-mapping': 'mobius',
+      });
+      final high = f(vod: true, q: RenderQuality.high);
+      expect(high['scale'], 'ewa_lanczossharp');
+      expect(high['dscale'], 'catmull_rom');
+    });
+
+    test('film: elle secilen HDR yontemi korunur', () {
+      expect(f(vod: true, hdr: HdrTone.hable)['tone-mapping'], 'hable');
     });
 
     test('HDR, tepe parlaklik, kalite, gecis', () {

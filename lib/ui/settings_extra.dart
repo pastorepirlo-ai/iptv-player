@@ -290,7 +290,8 @@ class PlayerExtraSettings extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: const Text('Film ve dizilerde keskin görüntü'),
           subtitle: const Text(
-            'Görüntü büyük ekrana daha keskin bir yöntemle büyütülür. Film kasıyorsa kapat. '
+            'Görüntü tam ekrana daha keskin bir yöntemle sığdırılır; 4K HDR filmler daha canlı '
+            'gösterilir. Film kasıyorsa kapat. '
             'Sonraki film ya da bölümde etkili olur.',
           ),
           value: s.sharpVod,

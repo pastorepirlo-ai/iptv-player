@@ -31,12 +31,17 @@ class RenderSize {
 const int kRenderMaxWidth = 2560;
 const int kRenderMaxHeight = 1440;
 
+/// Film ve dizide (Windows) ust sinir: 4K ekran ya da televizyonda da mpv'nin
+/// kendi olcekleyicisi kullanilir.
+const int kRenderMaxWidthVod = 3840;
+const int kRenderMaxHeightVod = 2160;
+
 /// Bundan dar bir alan gecici sayilir (pencere kucultulmus olabilir).
 const int kRenderMinWidth = 320;
 
 /// Ekrandaki video alani [boxW] x [boxH] piksel iken videonun ([videoW] x
 /// [videoH]) cizilecegi boyut. Oran yaklasik 1 ise (+-%5) null doner: mpv kendi
-/// boyutunda cizer. Buyutmede ust sinir [kRenderMaxWidth] x [kRenderMaxHeight].
+/// boyutunda cizer. Buyutmede ust sinir [maxW] x [maxH].
 /// [cover]: ekrani dolduracak bicimde kirpilarak gosterilirken (BoxFit.cover)
 /// oran daha buyuktur. En-boy orani korunur, boyutlar cift sayidir.
 RenderSize? renderSizeFor({
@@ -45,6 +50,8 @@ RenderSize? renderSizeFor({
   required double boxW,
   required double boxH,
   bool cover = false,
+  int maxW = kRenderMaxWidth,
+  int maxH = kRenderMaxHeight,
 }) {
   if (videoW <= 0 || videoH <= 0 || boxW <= 0 || boxH <= 0) return null;
   final sx = boxW / videoW;
@@ -53,7 +60,7 @@ RenderSize? renderSizeFor({
   // %5'ten kucuk fark icin cizimi degistirmeye degmez.
   if ((s - 1).abs() <= 0.05) return null;
   if (s > 1) {
-    final cap = math.min(kRenderMaxWidth / (videoW * s), kRenderMaxHeight / (videoH * s));
+    final cap = math.min(maxW / (videoW * s), maxH / (videoH * s));
     if (cap < 1) s *= cap;
     if (s <= 1.05) return null;
   }

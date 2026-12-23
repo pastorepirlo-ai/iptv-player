@@ -3014,6 +3014,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
               boxW: _boxW,
               boxH: _boxH,
               cover: scaleMode == ScaleMode.fill,
+              maxW: _wantsFit ? kRenderMaxWidthVod : kRenderMaxWidth,
+              maxH: _wantsFit ? kRenderMaxHeightVod : kRenderMaxHeight,
             )
           : null;
       if (want == _renderApplied) return;
